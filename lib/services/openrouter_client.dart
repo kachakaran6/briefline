@@ -99,7 +99,18 @@ class OpenRouterClient {
             .timeout(_timeout);
         if (response.statusCode >= 200 && response.statusCode < 300) {
           final parsed = jsonDecode(response.body);
-          if (parsed is Map<String, dynamic>) return parsed;
+          if (parsed is Map<String, dynamic>) {
+            final embeddedError = parsed['error'];
+            if (embeddedError is Map<String, dynamic>) {
+              throw _classifyApiError(
+                statusCode: (embeddedError['code'] as num?)?.toInt() ?? 500,
+                responseBody: response.body,
+                headers: response.headers,
+                model: model,
+              );
+            }
+            return parsed;
+          }
           throw const OpenRouterException(
             kind: ErrorKind.unknown,
             message: 'API returned non-object JSON.',
@@ -112,6 +123,9 @@ class OpenRouterClient {
           model: model,
         );
         lastError = error;
+        if (error.kind == ErrorKind.dailyCapReached && _looksLikeHardDailyCap(response.body)) {
+          throw error;
+        }
         final isRetryable = response.statusCode == 429 || response.statusCode >= 500;
         if (!isRetryable || attempt >= _maxRetries) throw error;
         await _delay(_computeRetryDelay(attempt: attempt, retryAfterHeader: response.headers['retry-after']));
@@ -156,6 +170,27 @@ class OpenRouterClient {
   }) {
     final msg = extractErrorMessage(responseBody);
     final lower = msg.toLowerCase();
+    if (statusCode == 429) {
+      if (_looksLikeHardDailyCap(responseBody) || headers['x-ratelimit-remaining'] == '0') {
+        return OpenRouterException(
+          kind: ErrorKind.dailyCapReached,
+          statusCode: statusCode,
+          message: 'Daily free OpenRouter request limit reached ($msg). Your audio is safely saved — tap Retry tomorrow.',
+        );
+      }
+      return OpenRouterException(
+        kind: ErrorKind.dailyCapReached,
+        statusCode: statusCode,
+        message: 'Rate limit reached on OpenRouter free tier ($msg). Your audio is saved — please Retry later or tomorrow.',
+      );
+    }
+    if (statusCode == 402 && (lower.contains('free') || lower.contains('limit') || lower.contains('quota'))) {
+      return OpenRouterException(
+        kind: ErrorKind.dailyCapReached,
+        statusCode: statusCode,
+        message: 'Free OpenRouter request quota reached ($msg). Your audio is safely saved — tap Retry tomorrow.',
+      );
+    }
     if (statusCode == 404 ||
         lower.contains('no endpoints found') ||
         lower.contains('model not found') ||
@@ -192,6 +227,14 @@ class OpenRouterClient {
       } catch (_) {}
     }
     return Duration(seconds: 1 << (attempt + 1));
+  }
+
+  static bool _looksLikeHardDailyCap(String body) {
+    final lower = body.toLowerCase();
+    return lower.contains('per-day') ||
+        lower.contains('per day') ||
+        lower.contains('daily') ||
+        lower.contains('free-models-per-day');
   }
 
   static String extractErrorMessage(String body) {
