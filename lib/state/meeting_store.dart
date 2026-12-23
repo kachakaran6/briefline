@@ -2,11 +2,14 @@ import 'package:flutter/foundation.dart';
 
 import '../models/meeting.dart';
 import '../services/meeting_storage.dart';
+import '../services/openrouter_client.dart';
+import '../services/pipeline_runner.dart';
 import '../services/recorder_service.dart';
 
 class MeetingStore extends ChangeNotifier {
   final MeetingStorage _storage;
   final RecorderService _recorder;
+  late final PipelineRunner _pipeline;
 
   List<Meeting> _meetings = [];
   bool _initialized = false;
@@ -21,8 +24,16 @@ class MeetingStore extends ChangeNotifier {
   MeetingStore({
     MeetingStorage? storage,
     RecorderService? recorder,
+    OpenRouterClient? client,
   })  : _storage = storage ?? MeetingStorage(),
-        _recorder = recorder ?? RecorderService(storage: storage ?? MeetingStorage());
+        _recorder = recorder ?? RecorderService(storage: storage ?? MeetingStorage()) {
+    _pipeline = PipelineRunner(
+      storage: _storage,
+      client: client ?? OpenRouterClient(),
+      getMeeting: getMeetingById,
+      updateMeeting: saveMeeting,
+    );
+  }
 
   List<Meeting> get meetings => List.unmodifiable(_meetings);
   bool get isLoading => _isLoading;
@@ -104,6 +115,7 @@ class MeetingStore extends ChangeNotifier {
           final chunks = [...current.chunks, chunk]
             ..sort((a, b) => a.index.compareTo(b.index));
           await saveMeeting(current.copyWith(chunks: chunks));
+          _pipeline.triggerWhileRecording(id);
         },
         onProgress: ({
           required int elapsedMs,
@@ -167,6 +179,7 @@ class MeetingStore extends ChangeNotifier {
       clearFailedStage: true,
     );
     await saveMeeting(current);
+    _pipeline.processMeeting(id);
     return current;
   }
 

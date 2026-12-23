@@ -23,8 +23,18 @@ class PipelineRunner {
     required this._updateMeeting,
   });
 
+  Future<void> triggerWhileRecording(String meetingId) {
+    return _serialized(
+      meetingId,
+      () => _runTranscriptionLoop(meetingId, whileRecording: true),
+    );
+  }
+
   Future<void> processMeeting(String meetingId) {
-    return _serialized(meetingId, () => _runTranscriptionLoop(meetingId));
+    return _serialized(
+      meetingId,
+      () => _runTranscriptionLoop(meetingId, whileRecording: false),
+    );
   }
 
   Future<void> _serialized(String meetingId, Future<void> Function() task) {
@@ -39,19 +49,26 @@ class PipelineRunner {
     return next;
   }
 
-  Future<void> _runTranscriptionLoop(String meetingId) async {
+  Future<void> _runTranscriptionLoop(
+    String meetingId, {
+    required bool whileRecording,
+  }) async {
     while (true) {
       var meeting = _getMeeting(meetingId);
-      if (meeting == null || meeting.status == MeetingStatus.recording) return;
+      if (meeting == null) return;
+      if (whileRecording && meeting.status != MeetingStatus.recording) return;
+      if (!whileRecording && meeting.status == MeetingStatus.recording) return;
       final ordered = [...meeting.chunks]..sort((a, b) => a.index.compareTo(b.index));
       AudioChunk? nextChunk;
       for (final chunk in ordered) {
         // Never re-send finished chunks.
         if (chunk.status == ChunkStatus.done) continue;
+        if (whileRecording && chunk.status == ChunkStatus.failed) continue;
         nextChunk = chunk;
         break;
       }
       if (nextChunk == null) {
+        if (whileRecording) return;
         await _updateMeeting(
           meeting.copyWith(
             status: MeetingStatus.transcribed,
@@ -86,28 +103,36 @@ class PipelineRunner {
       } on OpenRouterException catch (e) {
         final latest = _getMeeting(meetingId);
         if (latest == null) return;
-        await _updateMeeting(
-          _replaceChunk(latest, nextChunk.copyWith(status: ChunkStatus.failed, error: e.message))
-              .copyWith(
+        var updated = _replaceChunk(
+          latest,
+          nextChunk.copyWith(status: ChunkStatus.failed, error: e.message),
+        );
+        if (!whileRecording) {
+          updated = updated.copyWith(
             status: MeetingStatus.failed,
             errorKind: e.kind,
             errorMessage: e.message,
             failedStage: MeetingStatus.transcribing,
-          ),
-        );
+          );
+        }
+        await _updateMeeting(updated);
         return;
       } catch (e) {
         final latest = _getMeeting(meetingId);
         if (latest == null) return;
-        await _updateMeeting(
-          _replaceChunk(latest, nextChunk.copyWith(status: ChunkStatus.failed, error: e.toString()))
-              .copyWith(
+        var updated = _replaceChunk(
+          latest,
+          nextChunk.copyWith(status: ChunkStatus.failed, error: e.toString()),
+        );
+        if (!whileRecording) {
+          updated = updated.copyWith(
             status: MeetingStatus.failed,
             errorKind: ErrorKind.unknown,
             errorMessage: e.toString(),
             failedStage: MeetingStatus.transcribing,
-          ),
-        );
+          );
+        }
+        await _updateMeeting(updated);
         return;
       }
     }
