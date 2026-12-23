@@ -45,24 +45,46 @@ class _MeetingScreenState extends State<MeetingScreen> {
             body: const Center(child: Text('Meeting not found.')),
           );
         }
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(meeting.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          body: Column(
-            children: [
-              _PipelineBanner(
-                meeting: meeting,
-                onRetry: () => widget.store.retryMeeting(meeting.id),
+        return DefaultTabController(
+          length: 3,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(meeting.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+              bottom: const TabBar(
+                tabs: [
+                  Tab(text: 'Transcript'),
+                  Tab(text: 'Minutes'),
+                  Tab(text: 'Tasks'),
+                ],
               ),
-              Expanded(
-                child: _TranscriptTab(
+            ),
+            body: Column(
+              children: [
+                _PipelineBanner(
                   meeting: meeting,
-                  playingFileName: _player.playingFileName,
-                  onTogglePlay: (chunk) => _toggleChunkAudio(meeting, chunk),
+                  onRetry: () => widget.store.retryMeeting(meeting.id),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _TranscriptTab(
+                        meeting: meeting,
+                        playingFileName: _player.playingFileName,
+                        onTogglePlay: (chunk) => _toggleChunkAudio(meeting, chunk),
+                      ),
+                      _MinutesTab(
+                        meeting: meeting,
+                        onRetry: () => widget.store.retryMeeting(meeting.id),
+                      ),
+                      _TasksTab(
+                        meeting: meeting,
+                        onRetry: () => widget.store.retryMeeting(meeting.id),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -218,5 +240,43 @@ class _TranscriptTab extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+class _MinutesTab extends StatelessWidget {
+  final Meeting meeting;
+  final VoidCallback onRetry;
+
+  const _MinutesTab({required this.meeting, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    if (meeting.extraction == null) {
+      return Center(
+        child: meeting.status == MeetingStatus.failed
+            ? FilledButton(onPressed: onRetry, child: const Text('Retry'))
+            : const Text('Minutes will appear once extraction completes.'),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+}
+
+class _TasksTab extends StatelessWidget {
+  final Meeting meeting;
+  final VoidCallback onRetry;
+
+  const _TasksTab({required this.meeting, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    if (meeting.extraction == null) {
+      return Center(
+        child: meeting.status == MeetingStatus.failed
+            ? FilledButton(onPressed: onRetry, child: const Text('Retry'))
+            : const Text('Tasks will appear once extraction completes.'),
+      );
+    }
+    return const SizedBox.shrink();
   }
 }
