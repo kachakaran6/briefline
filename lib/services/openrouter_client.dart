@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -24,12 +25,15 @@ class OpenRouterException implements Exception {
 class OpenRouterClient {
   final http.Client _httpClient;
   final String _apiKey;
+  final Duration _timeout;
 
   OpenRouterClient({
     http.Client? httpClient,
     String? apiKey,
+    Duration? timeout,
   })  : _httpClient = httpClient ?? http.Client(),
-        _apiKey = apiKey ?? Config.openRouterApiKey;
+        _apiKey = apiKey ?? Config.openRouterApiKey,
+        _timeout = timeout ?? Config.requestTimeout;
 
   Map<String, String> buildHeaders() {
     if (_apiKey.trim().isEmpty) {
@@ -60,7 +64,17 @@ class OpenRouterClient {
         'format': 'wav',
       },
     });
-    final response = await _httpClient.post(uri, headers: buildHeaders(), body: body);
+    final http.Response response;
+    try {
+      response = await _httpClient
+          .post(uri, headers: buildHeaders(), body: body)
+          .timeout(_timeout);
+    } on TimeoutException {
+      throw OpenRouterException(
+        kind: ErrorKind.network,
+        message: 'Request timed out after ${_timeout.inSeconds} seconds.',
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw OpenRouterException(
         kind: response.statusCode >= 500 ? ErrorKind.network : ErrorKind.unknown,
