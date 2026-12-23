@@ -4,6 +4,13 @@ class Config {
 
   static const String openRouterBaseUrl = 'https://openrouter.ai/api/v1';
 
+  /// Provided at build/run time via --dart-define=OPENROUTER_API_KEY=...
+  static const String openRouterApiKey = String.fromEnvironment(
+    'OPENROUTER_API_KEY',
+  );
+
+  static bool get hasApiKey => openRouterApiKey.trim().isNotEmpty;
+
   // Free-only OpenRouter models (must always end with `:free`).
   static const String sttModel = 'fish-audio/transcribe-2-pro:free';
   static const String? sttFallbackModel = null;
