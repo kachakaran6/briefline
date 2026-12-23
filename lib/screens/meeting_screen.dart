@@ -29,6 +29,35 @@ class _MeetingScreenState extends State<MeetingScreen> {
     super.dispose();
   }
 
+  Future<void> _confirmDelete(Meeting meeting) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete meeting?'),
+        content: Text(
+          'This will permanently delete "${meeting.displayTitle}" and all recorded audio chunks.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.store.deleteMeeting(meeting.id);
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _editTask(Meeting meeting, TaskItem task) async {
     final updated = await showModalBottomSheet<TaskItem>(
       context: context,
@@ -68,6 +97,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   icon: const Icon(Icons.share_outlined),
                   tooltip: 'Share as text',
                   onPressed: () => widget.store.shareMeetingText(meeting),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Delete meeting',
+                  onPressed: () => _confirmDelete(meeting),
                 ),
               ],
               bottom: const TabBar(
