@@ -97,9 +97,11 @@ class WavChunkFileWriter {
   final int sampleRate;
   final int numChannels;
   final int bitsPerSample;
+  final int flushIntervalBytes;
 
   RandomAccessFile? _raf;
   int _pcmBytesWritten = 0;
+  int _bytesSinceFlush = 0;
   bool _closed = false;
 
   WavChunkFileWriter({
@@ -107,6 +109,7 @@ class WavChunkFileWriter {
     this.sampleRate = 16000,
     this.numChannels = 1,
     this.bitsPerSample = 16,
+    this.flushIntervalBytes = 32000,
   });
 
   int get pcmBytesWritten => _pcmBytesWritten;
@@ -133,6 +136,11 @@ class WavChunkFileWriter {
     if (_closed || _raf == null || pcmBytes.isEmpty) return;
     await _raf!.writeFrom(pcmBytes);
     _pcmBytesWritten += pcmBytes.length;
+    _bytesSinceFlush += pcmBytes.length;
+    if (_bytesSinceFlush >= flushIntervalBytes) {
+      await _raf!.flush();
+      _bytesSinceFlush = 0;
+    }
   }
 
   Future<void> finalizeAndClose() async {
