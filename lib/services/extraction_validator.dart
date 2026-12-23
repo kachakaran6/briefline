@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../models/meeting.dart';
+
 class ExtractionValidationException implements Exception {
   final String message;
   const ExtractionValidationException(this.message);
@@ -34,5 +36,76 @@ class ExtractionValidator {
       throw const ExtractionValidationException('Top-level JSON must be an object.');
     }
     return decoded;
+  }
+
+  static List<MinuteTopic> parseMinutes(Map<String, dynamic> decoded) {
+    final rawMinutes = requireList(decoded, 'minutes');
+    final minutes = <MinuteTopic>[];
+    for (var i = 0; i < rawMinutes.length; i++) {
+      final item = rawMinutes[i];
+      if (item is! Map<String, dynamic>) {
+        throw ExtractionValidationException('minutes[$i] must be an object.');
+      }
+      final topic = requireString(item, 'topic', path: 'minutes[$i].topic');
+      final rawPoints = requireList(item, 'points', path: 'minutes[$i].points');
+      final points = <String>[];
+      for (var j = 0; j < rawPoints.length; j++) {
+        if (rawPoints[j] is! String) {
+          throw ExtractionValidationException('minutes[$i].points[$j] must be a string.');
+        }
+        points.add(rawPoints[j] as String);
+      }
+      minutes.add(MinuteTopic(topic: topic, points: points));
+    }
+    return minutes;
+  }
+
+  static List<String> parseOpenQuestions(Map<String, dynamic> decoded) {
+    final rawQuestions = requireList(decoded, 'open_questions');
+    final questions = <String>[];
+    for (var i = 0; i < rawQuestions.length; i++) {
+      if (rawQuestions[i] is! String) {
+        throw ExtractionValidationException('open_questions[$i] must be a string.');
+      }
+      questions.add(rawQuestions[i] as String);
+    }
+    return questions;
+  }
+
+  static String requireString(Map<String, dynamic> map, String key, {String? path}) {
+    final label = path ?? key;
+    if (!map.containsKey(key)) {
+      throw ExtractionValidationException('Missing required field "$label".');
+    }
+    final value = map[key];
+    if (value is! String) {
+      throw ExtractionValidationException('Field "$label" must be a string.');
+    }
+    return value;
+  }
+
+  static String? optionalString(Map<String, dynamic> map, String key, {String? path}) {
+    final label = path ?? key;
+    if (!map.containsKey(key)) {
+      throw ExtractionValidationException('Missing required field "$label".');
+    }
+    final value = map[key];
+    if (value == null) return null;
+    if (value is! String) {
+      throw ExtractionValidationException('Field "$label" must be a string or null.');
+    }
+    return value;
+  }
+
+  static List<dynamic> requireList(Map<String, dynamic> map, String key, {String? path}) {
+    final label = path ?? key;
+    if (!map.containsKey(key)) {
+      throw ExtractionValidationException('Missing required field "$label".');
+    }
+    final value = map[key];
+    if (value is! List<dynamic>) {
+      throw ExtractionValidationException('Field "$label" must be an array.');
+    }
+    return value;
   }
 }
