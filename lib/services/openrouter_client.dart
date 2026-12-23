@@ -84,6 +84,43 @@ class OpenRouterClient {
     return text.trim();
   }
 
+  Future<String> chatCompletion({
+    required String model,
+    required List<Map<String, String>> messages,
+    double temperature = 0,
+  }) async {
+    Config.assertFreeModel(model);
+    final uri = Uri.parse('${Config.openRouterBaseUrl}/chat/completions');
+    final body = jsonEncode({
+      'model': model,
+      'temperature': temperature,
+      'messages': messages,
+    });
+    final decoded = await postJsonWithRetry(uri: uri, body: body, model: model);
+    final choices = decoded['choices'];
+    if (choices is! List || choices.isEmpty) {
+      throw OpenRouterException(
+        kind: ErrorKind.unknown,
+        message: 'Empty completion choices from $model.',
+      );
+    }
+    final first = choices.first;
+    if (first is! Map<String, dynamic>) {
+      throw OpenRouterException(
+        kind: ErrorKind.unknown,
+        message: 'Invalid completion choice format from $model.',
+      );
+    }
+    final message = first['message'];
+    if (message is! Map<String, dynamic> || message['content'] is! String) {
+      throw OpenRouterException(
+        kind: ErrorKind.unknown,
+        message: 'Missing message content from $model.',
+      );
+    }
+    return message['content'] as String;
+  }
+
   Future<Map<String, dynamic>> postJsonWithRetry({
     required Uri uri,
     required String body,

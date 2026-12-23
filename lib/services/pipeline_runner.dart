@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../config.dart';
 import '../models/meeting.dart';
+import 'extraction_validator.dart';
 import 'meeting_storage.dart';
 import 'openrouter_client.dart';
 
@@ -31,10 +32,27 @@ class PipelineRunner {
   }
 
   Future<void> processMeeting(String meetingId) {
-    return _serialized(
-      meetingId,
-      () => _runTranscriptionLoop(meetingId, whileRecording: false),
-    );
+    return _serialized(meetingId, () async {
+      var meeting = _getMeeting(meetingId);
+      if (meeting == null ||
+          meeting.status == MeetingStatus.done ||
+          meeting.status == MeetingStatus.recording) {
+        return;
+      }
+      if (!meeting.allChunksTranscribed) {
+        await _runTranscriptionLoop(meetingId, whileRecording: false);
+        meeting = _getMeeting(meetingId);
+        if (meeting == null || meeting.status == MeetingStatus.failed) return;
+      }
+      meeting = _getMeeting(meetingId);
+      if (meeting == null) return;
+      if (meeting.allChunksTranscribed &&
+          (meeting.status == MeetingStatus.transcribing ||
+              meeting.status == MeetingStatus.transcribed ||
+              meeting.status == MeetingStatus.extracting)) {
+        await _runExtraction(meetingId);
+      }
+    });
   }
 
   Future<void> _serialized(String meetingId, Future<void> Function() task) {
@@ -136,6 +154,184 @@ class PipelineRunner {
         return;
       }
     }
+  }
+
+  Future<void> _runExtraction(String meetingId) async {
+    var meeting = _getMeeting(meetingId);
+    if (meeting == null) return;
+    final transcript = meeting.combinedTranscript;
+    if (transcript.trim().isEmpty) {
+      await _updateMeeting(
+        meeting.copyWith(
+          status: MeetingStatus.done,
+          extraction: ExtractionResult(
+            title: meeting.displayTitle,
+            summary: 'No speech detected in the recording.',
+            minutes: const [],
+            decisions: const [],
+            tasks: const [],
+            openQuestions: const [],
+          ),
+          clearErrorMessage: true,
+          errorKind: ErrorKind.none,
+          clearFailedStage: true,
+        ),
+      );
+      return;
+    }
+    meeting = meeting.copyWith(
+      status: MeetingStatus.extracting,
+      clearErrorMessage: true,
+      errorKind: ErrorKind.none,
+      clearFailedStage: true,
+    );
+    await _updateMeeting(meeting);
+    final userPrompt = buildExtractionUserPrompt(meeting, transcript);
+    try {
+      final result = await extractWithFallback(
+        userPrompt: userPrompt,
+        transcript: transcript,
+      );
+      final latest = _getMeeting(meetingId);
+      if (latest == null) return;
+      await _updateMeeting(
+        latest.copyWith(
+          status: MeetingStatus.done,
+          extraction: result,
+          clearErrorMessage: true,
+          errorKind: ErrorKind.none,
+          clearFailedStage: true,
+        ),
+      );
+    } on OpenRouterException catch (e) {
+      final latest = _getMeeting(meetingId);
+      if (latest == null) return;
+      await _updateMeeting(
+        latest.copyWith(
+          status: MeetingStatus.failed,
+          errorKind: e.kind,
+          errorMessage: e.message,
+          failedStage: MeetingStatus.extracting,
+        ),
+      );
+    } on ExtractionValidationException catch (e) {
+      final latest = _getMeeting(meetingId);
+      if (latest == null) return;
+      await _updateMeeting(
+        latest.copyWith(
+          status: MeetingStatus.failed,
+          errorKind: ErrorKind.validation,
+          errorMessage: 'Extraction output failed validation on primary and fallback models: ${e.message}',
+          failedStage: MeetingStatus.extracting,
+        ),
+      );
+    } catch (e) {
+      final latest = _getMeeting(meetingId);
+      if (latest == null) return;
+      await _updateMeeting(
+        latest.copyWith(
+          status: MeetingStatus.failed,
+          errorKind: ErrorKind.unknown,
+          errorMessage: e.toString(),
+          failedStage: MeetingStatus.extracting,
+        ),
+      );
+    }
+  }
+
+  Future<ExtractionResult> extractWithFallback({
+    required String userPrompt,
+    required String transcript,
+  }) async {
+    try {
+      return await extractWithSingleModel(
+        model: Config.extractionModel,
+        userPrompt: userPrompt,
+        transcript: transcript,
+      );
+    } on OpenRouterException catch (e) {
+      if (e.kind == ErrorKind.dailyCapReached) rethrow;
+      return extractWithSingleModel(
+        model: Config.extractionFallbackModel,
+        userPrompt: userPrompt,
+        transcript: transcript,
+      );
+    } on ExtractionValidationException {
+      return extractWithSingleModel(
+        model: Config.extractionFallbackModel,
+        userPrompt: userPrompt,
+        transcript: transcript,
+      );
+    }
+  }
+
+  Future<ExtractionResult> extractWithSingleModel({
+    required String model,
+    required String userPrompt,
+    required String transcript,
+  }) async {
+    final baseMessages = <Map<String, String>>[
+      {'role': 'system', 'content': Config.extractionSystemPrompt},
+      {'role': 'user', 'content': userPrompt},
+    ];
+    final firstRaw = await _client.chatCompletion(
+      model: model,
+      messages: baseMessages,
+      temperature: 0,
+    );
+    try {
+      return ExtractionValidator.parseAndValidate(
+        rawResponse: firstRaw,
+        transcript: transcript,
+        modelUsed: model,
+      );
+    } on ExtractionValidationException catch (validationErr) {
+      final retryMessages = <Map<String, String>>[
+        ...baseMessages,
+        {'role': 'assistant', 'content': firstRaw},
+        {
+          'role': 'user',
+          'content':
+              'Your previous output was invalid: ${validationErr.message}\n'
+              'Fix the JSON and return ONLY valid JSON matching the schema, with no markdown.',
+        },
+      ];
+      final secondRaw = await _client.chatCompletion(
+        model: model,
+        messages: retryMessages,
+        temperature: 0,
+      );
+      return ExtractionValidator.parseAndValidate(
+        rawResponse: secondRaw,
+        transcript: transcript,
+        modelUsed: model,
+      );
+    }
+  }
+
+  static String buildExtractionUserPrompt(Meeting meeting, String transcript) {
+    final local = meeting.createdAt.toLocal();
+    final dateStr =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    final weekday = weekdays[local.weekday - 1];
+    final offsetMin = meeting.timeZoneOffsetMinutes;
+    final sign = offsetMin >= 0 ? '+' : '-';
+    final absMin = offsetMin.abs();
+    final offsetStr =
+        '$sign${(absMin ~/ 60).toString().padLeft(2, '0')}:${(absMin % 60).toString().padLeft(2, '0')}';
+    return 'Meeting date: $dateStr\n'
+        'Weekday: $weekday\n'
+        'Timezone: ${meeting.timeZoneName} (UTC$offsetStr)\n\n'
+        'Transcript:\n$transcript';
   }
 
   static Meeting _replaceChunk(Meeting meeting, AudioChunk updatedChunk) {
