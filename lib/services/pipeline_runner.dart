@@ -32,10 +32,27 @@ class PipelineRunner {
   }
 
   Future<void> processMeeting(String meetingId) {
-    return _serialized(
-      meetingId,
-      () => _runTranscriptionLoop(meetingId, whileRecording: false),
-    );
+    return _serialized(meetingId, () async {
+      var meeting = _getMeeting(meetingId);
+      if (meeting == null ||
+          meeting.status == MeetingStatus.done ||
+          meeting.status == MeetingStatus.recording) {
+        return;
+      }
+      if (!meeting.allChunksTranscribed) {
+        await _runTranscriptionLoop(meetingId, whileRecording: false);
+        meeting = _getMeeting(meetingId);
+        if (meeting == null || meeting.status == MeetingStatus.failed) return;
+      }
+      meeting = _getMeeting(meetingId);
+      if (meeting == null) return;
+      if (meeting.allChunksTranscribed &&
+          (meeting.status == MeetingStatus.transcribing ||
+              meeting.status == MeetingStatus.transcribed ||
+              meeting.status == MeetingStatus.extracting)) {
+        await _runExtraction(meetingId);
+      }
+    });
   }
 
   Future<void> _serialized(String meetingId, Future<void> Function() task) {
@@ -136,6 +153,30 @@ class PipelineRunner {
         await _updateMeeting(updated);
         return;
       }
+    }
+  }
+
+  Future<void> _runExtraction(String meetingId) async {
+    final meeting = _getMeeting(meetingId);
+    if (meeting == null) return;
+    final transcript = meeting.combinedTranscript;
+    if (transcript.trim().isEmpty) {
+      await _updateMeeting(
+        meeting.copyWith(
+          status: MeetingStatus.done,
+          extraction: ExtractionResult(
+            title: meeting.displayTitle,
+            summary: 'No speech detected in the recording.',
+            minutes: const [],
+            decisions: const [],
+            tasks: const [],
+            openQuestions: const [],
+          ),
+          clearErrorMessage: true,
+          errorKind: ErrorKind.none,
+          clearFailedStage: true,
+        ),
+      );
     }
   }
 
