@@ -402,13 +402,120 @@ class _TasksTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (meeting.extraction == null) {
+    final theme = Theme.of(context);
+    final ext = meeting.extraction;
+    if (ext == null) {
       return Center(
-        child: meeting.status == MeetingStatus.failed
-            ? FilledButton(onPressed: onRetry, child: const Text('Retry'))
-            : const Text('Tasks will appear once extraction completes.'),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (meeting.status == MeetingStatus.failed) ...[
+                Text(meeting.errorMessage ?? 'Tasks not extracted.', textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: onRetry, child: const Text('Retry')),
+              ] else ...[
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                const Text('Tasks will appear once extraction completes.'),
+              ],
+            ],
+          ),
+        ),
       );
     }
-    return const SizedBox.shrink();
+    if (ext.tasks.isEmpty) {
+      return const Center(child: Text('No action items were extracted from this meeting.'));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: ext.tasks.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final task = ext.tasks[index];
+        final dueDisplay = task.dueDate ?? task.dueText;
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(task.title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                if (task.details.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(task.details, style: theme.textTheme.bodySmall),
+                ],
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _PriorityBadge(priority: task.priority),
+                    _MetaChip(icon: Icons.person_outline, label: task.owner ?? 'Unassigned'),
+                    _MetaChip(icon: Icons.event_outlined, label: dueDisplay ?? 'No due date'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PriorityBadge extends StatelessWidget {
+  final String priority;
+
+  const _PriorityBadge({required this.priority});
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (priority) {
+      'high' => (Colors.red.shade100, Colors.red.shade900),
+      'low' => (Colors.grey.shade200, Colors.grey.shade800),
+      _ => (Colors.amber.shade100, Colors.amber.shade900),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: Text(
+        priority.toUpperCase(),
+        style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+class _MetaChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _MetaChip({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+        ],
+      ),
+    );
   }
 }
