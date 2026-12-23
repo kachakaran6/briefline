@@ -370,9 +370,17 @@ class _MinutesTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SelectableText(
-                      d.text,
-                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: SelectableText(
+                            d.text,
+                            style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (d.needsReview) const _NeedsReviewBadge(),
+                      ],
                     ),
                     if (d.evidence.isNotEmpty) ...[
                       const SizedBox(height: 8),
@@ -520,6 +528,7 @@ class _TasksTab extends StatelessWidget {
                     _PriorityBadge(priority: task.priority),
                     _MetaChip(icon: Icons.person_outline, label: task.owner ?? 'Unassigned'),
                     _MetaChip(icon: Icons.event_outlined, label: dueDisplay ?? 'No due date'),
+                    if (task.needsReview) const _NeedsReviewBadge(),
                   ],
                 ),
                 if (task.evidence.isNotEmpty) ...[
@@ -757,6 +766,29 @@ class _EvidenceBox extends StatelessWidget {
         style: theme.textTheme.bodySmall?.copyWith(
           fontStyle: FontStyle.italic,
           color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _NeedsReviewBadge extends StatelessWidget {
+  const _NeedsReviewBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.orange.shade100,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        'Needs review',
+        style: TextStyle(
+          color: Colors.orange.shade900,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
