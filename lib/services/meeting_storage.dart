@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
+
+import '../models/meeting.dart';
 
 class MeetingStorage {
   final Directory? _overrideBaseDir;
@@ -38,4 +41,14 @@ class MeetingStorage {
 
   static String chunkFileName(int index) =>
       'chunk_${index.toString().padLeft(3, '0')}.wav';
+
+  Future<void> saveMeeting(Meeting meeting) async {
+    final dir = await meetingDir(meeting.id);
+    final jsonFile = File('${dir.path}${Platform.pathSeparator}meeting.json');
+    final tmpFile =
+        File('${dir.path}${Platform.pathSeparator}meeting.json.tmp');
+    final encoded = const JsonEncoder.withIndent('  ').convert(meeting.toJson());
+    await tmpFile.writeAsString(encoded, flush: true);
+    await tmpFile.rename(jsonFile.path);
+  }
 }
