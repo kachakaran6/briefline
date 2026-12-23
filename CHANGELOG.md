@@ -2,6 +2,13 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [0.8.0] - 2026-12-23
+
+### Added
+- Tabbed `MeetingScreen` with Transcript, Minutes (summary, topics, decisions, open questions), and Tasks.
+- Interactive task completion checkboxes, bottom-sheet editing (title, details, owner, `YYYY-MM-DD` due date, priority), evidence quotes, and `Needs review` badges.
+- Plain-text sharing via `share_plus` and delete confirmation dialogs.
+
 ## [0.7.0] - 2026-12-23
 
 ### Added

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../models/meeting.dart';
 import '../services/meeting_storage.dart';
@@ -214,6 +215,94 @@ class MeetingStore extends ChangeNotifier {
   Future<String> chunkFilePath(String meetingId, String fileName) async {
     final file = await _storage.chunkFile(meetingId, fileName);
     return file.path;
+  }
+
+  Future<void> toggleTaskDone(String meetingId, String taskId) async {
+    final meeting = getMeetingById(meetingId);
+    final extraction = meeting?.extraction;
+    if (meeting == null || extraction == null) return;
+    final tasks = extraction.tasks
+        .map((t) => t.id == taskId ? t.copyWith(isDone: !t.isDone) : t)
+        .toList();
+    await saveMeeting(meeting.copyWith(extraction: extraction.copyWith(tasks: tasks)));
+  }
+
+  Future<void> updateTask(String meetingId, TaskItem updatedTask) async {
+    final meeting = getMeetingById(meetingId);
+    final extraction = meeting?.extraction;
+    if (meeting == null || extraction == null) return;
+    final tasks = extraction.tasks
+        .map((t) => t.id == updatedTask.id ? updatedTask : t)
+        .toList();
+    await saveMeeting(meeting.copyWith(extraction: extraction.copyWith(tasks: tasks)));
+  }
+
+  Future<void> shareMeetingText(Meeting meeting) async {
+    final text = formatMeetingForShare(meeting);
+    await SharePlus.instance.share(
+      ShareParams(text: text, subject: meeting.displayTitle),
+    );
+  }
+
+  static String formatMeetingForShare(Meeting meeting) {
+    final buf = StringBuffer();
+    buf.writeln(meeting.displayTitle);
+    final local = meeting.createdAt.toLocal();
+    buf.writeln(
+      'Date: ${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}',
+    );
+    buf.writeln();
+    final ext = meeting.extraction;
+    if (ext != null) {
+      if (ext.summary.isNotEmpty) {
+        buf.writeln('SUMMARY');
+        buf.writeln(ext.summary);
+        buf.writeln();
+      }
+      if (ext.tasks.isNotEmpty) {
+        buf.writeln('TASKS');
+        for (final t in ext.tasks) {
+          final check = t.isDone ? '[x]' : '[ ]';
+          final owner = t.owner != null && t.owner!.isNotEmpty ? ' • Owner: ${t.owner}' : '';
+          final due = t.dueDate != null
+              ? ' • Due: ${t.dueDate}'
+              : (t.dueText != null && t.dueText!.isNotEmpty ? ' • Due: ${t.dueText}' : '');
+          buf.writeln('$check ${t.title} (${t.priority}$owner$due)');
+          if (t.details.isNotEmpty) buf.writeln('    ${t.details}');
+          if (t.evidence.isNotEmpty) buf.writeln('    Evidence: "${t.evidence}"');
+        }
+        buf.writeln();
+      }
+      if (ext.decisions.isNotEmpty) {
+        buf.writeln('DECISIONS');
+        for (final d in ext.decisions) {
+          buf.writeln('- ${d.text}');
+          if (d.evidence.isNotEmpty) buf.writeln('  Evidence: "${d.evidence}"');
+        }
+        buf.writeln();
+      }
+      if (ext.minutes.isNotEmpty) {
+        buf.writeln('MINUTES');
+        for (final m in ext.minutes) {
+          buf.writeln('* ${m.topic}');
+          for (final p in m.points) {
+            buf.writeln('  - $p');
+          }
+        }
+        buf.writeln();
+      }
+      if (ext.openQuestions.isNotEmpty) {
+        buf.writeln('OPEN QUESTIONS');
+        for (final q in ext.openQuestions) {
+          buf.writeln('- $q');
+        }
+        buf.writeln();
+      }
+    } else if (meeting.combinedTranscript.isNotEmpty) {
+      buf.writeln('TRANSCRIPT');
+      buf.writeln(meeting.combinedTranscript);
+    }
+    return buf.toString().trim();
   }
 
   Future<void> deleteMeeting(String meetingId) async {

@@ -19,6 +19,34 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool _starting = false;
 
+  Future<void> _confirmDelete(Meeting meeting) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete meeting?'),
+        content: Text(
+          'This will permanently delete "${meeting.displayTitle}", its audio files, transcript, minutes, and tasks.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.store.deleteMeeting(meeting.id);
+    }
+  }
+
   Future<void> _onStartPressed() async {
     if (widget.store.isRecording) {
       Navigator.of(context).push(
@@ -92,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     );
                                   }
                                 },
-                                onDelete: () => widget.store.deleteMeeting(meeting.id),
+                                onDelete: () => _confirmDelete(meeting),
                               );
                             },
                           ),
