@@ -1,6 +1,8 @@
 import 'meeting_status.dart';
+import 'task.dart';
 
 export 'meeting_status.dart';
+export 'task.dart';
 
 class AudioChunk {
   final int index;
@@ -73,6 +75,7 @@ class Meeting {
   final int timeZoneOffsetMinutes;
   final MeetingStatus status;
   final List<AudioChunk> chunks;
+  final ExtractionResult? extraction;
   final String? errorMessage;
   final ErrorKind errorKind;
   final MeetingStatus? failedStage;
@@ -84,12 +87,17 @@ class Meeting {
     required this.timeZoneOffsetMinutes,
     required this.status,
     required this.chunks,
+    this.extraction,
     this.errorMessage,
     this.errorKind = ErrorKind.none,
     this.failedStage,
   });
 
   String get displayTitle {
+    final extractedTitle = extraction?.title.trim();
+    if (extractedTitle != null && extractedTitle.isNotEmpty) {
+      return extractedTitle;
+    }
     final local = createdAt.toLocal();
     final y = local.year.toString().padLeft(4, '0');
     final m = local.month.toString().padLeft(2, '0');
@@ -124,6 +132,8 @@ class Meeting {
     int? timeZoneOffsetMinutes,
     MeetingStatus? status,
     List<AudioChunk>? chunks,
+    ExtractionResult? extraction,
+    bool clearExtraction = false,
     String? errorMessage,
     bool clearErrorMessage = false,
     ErrorKind? errorKind,
@@ -138,6 +148,7 @@ class Meeting {
           timeZoneOffsetMinutes ?? this.timeZoneOffsetMinutes,
       status: status ?? this.status,
       chunks: chunks ?? this.chunks,
+      extraction: clearExtraction ? null : (extraction ?? this.extraction),
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
       errorKind: errorKind ?? this.errorKind,
@@ -153,6 +164,7 @@ class Meeting {
         'timeZoneOffsetMinutes': timeZoneOffsetMinutes,
         'status': status.name,
         'chunks': chunks.map((e) => e.toJson()).toList(),
+        'extraction': extraction?.toJson(),
         'errorMessage': errorMessage,
         'errorKind': errorKind.name,
         'failedStage': failedStage?.name,
@@ -170,6 +182,11 @@ class Meeting {
           .map((e) => AudioChunk.fromJson(e as Map<String, dynamic>))
           .toList()
         ..sort((a, b) => a.index.compareTo(b.index)),
+      extraction: json['extraction'] == null
+          ? null
+          : ExtractionResult.fromJson(
+              json['extraction'] as Map<String, dynamic>,
+            ),
       errorMessage: json['errorMessage'] as String?,
       errorKind: ErrorKind.fromJson(json['errorKind'] as String?),
       failedStage: json['failedStage'] == null
