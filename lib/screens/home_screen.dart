@@ -4,6 +4,7 @@ import '../config.dart';
 import '../models/meeting.dart';
 import '../state/meeting_store.dart';
 import '../widgets/status_chip.dart';
+import 'meeting_screen.dart';
 import 'recording_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -73,6 +74,24 @@ class _HomeScreenState extends State<HomeScreen> {
                               final meeting = meetings[index];
                               return _MeetingCard(
                                 meeting: meeting,
+                                onTap: () {
+                                  if (meeting.status == MeetingStatus.recording) {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => RecordingScreen(store: widget.store),
+                                      ),
+                                    );
+                                  } else {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => MeetingScreen(
+                                          store: widget.store,
+                                          meetingId: meeting.id,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
                                 onDelete: () => widget.store.deleteMeeting(meeting.id),
                               );
                             },
@@ -145,9 +164,14 @@ class _EmptyMeetings extends StatelessWidget {
 
 class _MeetingCard extends StatelessWidget {
   final Meeting meeting;
+  final VoidCallback onTap;
   final VoidCallback onDelete;
 
-  const _MeetingCard({required this.meeting, required this.onDelete});
+  const _MeetingCard({
+    required this.meeting,
+    required this.onTap,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -162,8 +186,11 @@ class _MeetingCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
         child: Row(
           children: [
             Expanded(
@@ -195,6 +222,7 @@ class _MeetingCard extends StatelessWidget {
                 onPressed: onDelete,
               ),
           ],
+        ),
         ),
       ),
     );

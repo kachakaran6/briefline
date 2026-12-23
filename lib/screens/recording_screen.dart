@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../models/meeting.dart';
 import '../state/meeting_store.dart';
+import 'meeting_screen.dart';
 
 class RecordingScreen extends StatefulWidget {
   final MeetingStore store;
@@ -18,9 +20,17 @@ class _RecordingScreenState extends State<RecordingScreen> {
     if (_stopping) return;
     setState(() => _stopping = true);
     try {
-      await widget.store.stopRecording();
+      final meeting = await widget.store.stopRecording();
       if (!mounted) return;
-      Navigator.of(context).pop();
+      if (meeting != null) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => MeetingScreen(store: widget.store, meetingId: meeting.id),
+          ),
+        );
+      } else {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _stopping = false);
@@ -46,6 +56,12 @@ class _RecordingScreenState extends State<RecordingScreen> {
           final theme = Theme.of(context);
           final elapsed = Duration(milliseconds: widget.store.recordingElapsedMs);
           final chunkDuration = Duration(milliseconds: widget.store.activeChunkMs);
+          final activeMeeting = widget.store.activeRecordingMeeting;
+          final closedCount = activeMeeting?.chunks.length ?? 0;
+          final transcribedCount = activeMeeting?.chunks
+                  .where((c) => c.status == ChunkStatus.done)
+                  .length ??
+              0;
           return Scaffold(
             appBar: AppBar(
               automaticallyImplyLeading: false,
@@ -74,6 +90,24 @@ class _RecordingScreenState extends State<RecordingScreen> {
                     ),
                     const SizedBox(height: 32),
                     _InputLevelMeter(level: widget.store.inputLevel),
+                    if (closedCount > 0) ...[
+                      const SizedBox(height: 20),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'Background transcription: $transcribedCount of $closedCount closed chunks done',
+                          style: TextStyle(
+                            color: theme.colorScheme.onSecondaryContainer,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (widget.store.recordingError != null) ...[
                       const SizedBox(height: 12),
                       Text(
