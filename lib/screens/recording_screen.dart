@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/meeting.dart';
 import '../state/meeting_store.dart';
+import 'meeting_screen.dart';
 
 class RecordingScreen extends StatefulWidget {
   final MeetingStore store;
@@ -19,9 +20,17 @@ class _RecordingScreenState extends State<RecordingScreen> {
     if (_stopping) return;
     setState(() => _stopping = true);
     try {
-      await widget.store.stopRecording();
+      final meeting = await widget.store.stopRecording();
       if (!mounted) return;
-      Navigator.of(context).pop();
+      if (meeting != null) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => MeetingScreen(store: widget.store, meetingId: meeting.id),
+          ),
+        );
+      } else {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _stopping = false);
