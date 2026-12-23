@@ -44,6 +44,8 @@ class _RecordingScreenState extends State<RecordingScreen> {
         listenable: widget.store,
         builder: (context, _) {
           final theme = Theme.of(context);
+          final elapsed = Duration(milliseconds: widget.store.recordingElapsedMs);
+          final chunkDuration = Duration(milliseconds: widget.store.activeChunkMs);
           return Scaffold(
             appBar: AppBar(
               automaticallyImplyLeading: false,
@@ -55,7 +57,21 @@ class _RecordingScreenState extends State<RecordingScreen> {
                 child: Column(
                   children: [
                     const Spacer(),
-                    Text('Recording in progress...', style: theme.textTheme.titleMedium),
+                    Text(
+                      _formatDuration(elapsed),
+                      style: theme.textTheme.displayLarge?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Chunk ${widget.store.activeChunkIndex + 1} • ${_formatDuration(chunkDuration)}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                     if (widget.store.recordingError != null) ...[
                       const SizedBox(height: 12),
                       Text(
@@ -98,5 +114,15 @@ class _RecordingScreenState extends State<RecordingScreen> {
         },
       ),
     );
+  }
+
+  static String _formatDuration(Duration d) {
+    final hours = d.inHours;
+    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:$mins:$secs';
+    }
+    return '$mins:$secs';
   }
 }
