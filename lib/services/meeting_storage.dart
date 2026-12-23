@@ -65,6 +65,14 @@ class MeetingStorage {
     return meetings;
   }
 
+  Future<void> deleteMeeting(String meetingId) async {
+    final root = await getRootDir();
+    final dir = Directory('${root.path}${Platform.pathSeparator}$meetingId');
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+  }
+
   Future<Meeting?> loadMeeting(String meetingId) async {
     final dir = await meetingDir(meetingId);
     return _loadFromDir(dir);
