@@ -1,4 +1,4 @@
-package com.meetingintelligence.meeting_intelligence
+package com.briefline.app
 
 import io.flutter.embedding.android.FlutterActivity
 
