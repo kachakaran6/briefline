@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 class WavHeaderInfo {
@@ -88,5 +89,71 @@ class WavHeader {
       bitsPerSample: bd.getUint16(34, Endian.little),
       dataSize: bd.getUint32(40, Endian.little),
     );
+  }
+}
+
+class WavChunkFileWriter {
+  final File file;
+  final int sampleRate;
+  final int numChannels;
+  final int bitsPerSample;
+
+  RandomAccessFile? _raf;
+  int _pcmBytesWritten = 0;
+  bool _closed = false;
+
+  WavChunkFileWriter({
+    required this.file,
+    this.sampleRate = 16000,
+    this.numChannels = 1,
+    this.bitsPerSample = 16,
+  });
+
+  int get pcmBytesWritten => _pcmBytesWritten;
+
+  int get durationMs {
+    final byteRate = sampleRate * numChannels * (bitsPerSample ~/ 8);
+    return byteRate > 0 ? (_pcmBytesWritten * 1000) ~/ byteRate : 0;
+  }
+
+  Future<void> open() async {
+    await file.parent.create(recursive: true);
+    _raf = await file.open(mode: FileMode.write);
+    final placeholderHeader = WavHeader.build(
+      pcmDataBytes: 0,
+      sampleRate: sampleRate,
+      numChannels: numChannels,
+      bitsPerSample: bitsPerSample,
+    );
+    await _raf!.writeFrom(placeholderHeader);
+    await _raf!.flush();
+  }
+
+  Future<void> appendPcm(Uint8List pcmBytes) async {
+    if (_closed || _raf == null || pcmBytes.isEmpty) return;
+    await _raf!.writeFrom(pcmBytes);
+    _pcmBytesWritten += pcmBytes.length;
+  }
+
+  Future<void> finalizeAndClose() async {
+    if (_closed) return;
+    _closed = true;
+    final raf = _raf;
+    _raf = null;
+    if (raf == null) return;
+    try {
+      await raf.flush();
+      await raf.setPosition(0);
+      final finalHeader = WavHeader.build(
+        pcmDataBytes: _pcmBytesWritten,
+        sampleRate: sampleRate,
+        numChannels: numChannels,
+        bitsPerSample: bitsPerSample,
+      );
+      await raf.writeFrom(finalHeader);
+      await raf.flush();
+    } finally {
+      await raf.close();
+    }
   }
 }
