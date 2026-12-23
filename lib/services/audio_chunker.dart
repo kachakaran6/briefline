@@ -34,6 +34,7 @@ class ChunkerOutput {
 class AudioChunker {
   final int sampleRate;
   final int softCutBytes;
+  final int hardCutBytes;
   final int quietWindowSamples;
   final double quietRmsThreshold;
 
@@ -45,10 +46,14 @@ class AudioChunker {
   AudioChunker({
     this.sampleRate = Config.sampleRate,
     int softCutSeconds = Config.softCutSeconds,
+    int hardCutSeconds = Config.hardCutSeconds,
     int quietWindowMs = 200,
     this.quietRmsThreshold = 0.015,
   })  : softCutBytes = softCutSeconds * sampleRate * 2,
-        quietWindowSamples = math.max(1, (sampleRate * quietWindowMs) ~/ 1000);
+        hardCutBytes = hardCutSeconds * sampleRate * 2,
+        quietWindowSamples = math.max(1, (sampleRate * quietWindowMs) ~/ 1000) {
+    assert(hardCutBytes >= softCutBytes);
+  }
 
   int get currentChunkBytes => _currentChunkBytes;
   int get currentChunkDurationMs => (_currentChunkBytes * 1000) ~/ (sampleRate * 2);
@@ -97,16 +102,18 @@ class AudioChunker {
         _windowSampleCount = 0;
       }
       final endByte = (sampleIdx + 1) * 2;
-      if (_currentChunkBytes >= softCutBytes &&
+      final bool reachedHardCut = _currentChunkBytes >= hardCutBytes;
+      final bool reachedQuietSoftCut = _currentChunkBytes >= softCutBytes &&
           windowRms != null &&
-          windowRms < quietRmsThreshold) {
+          windowRms < quietRmsThreshold;
+      if (reachedHardCut || reachedQuietSoftCut) {
         if (endByte > sliceStartByte) {
           actions.add(WriteChunkBytes(aligned.sublist(sliceStartByte, endByte)));
         }
         actions.add(
           CloseCurrentChunk(
             totalPcmBytes: _currentChunkBytes,
-            forcedHardCut: false,
+            forcedHardCut: reachedHardCut && !reachedQuietSoftCut,
           ),
         );
         _currentChunkBytes = 0;
