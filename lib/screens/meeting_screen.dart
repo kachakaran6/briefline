@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/meeting.dart';
+import '../services/extraction_validator.dart';
 import '../services/wav_player.dart';
 import '../state/meeting_store.dart';
 
@@ -586,26 +587,55 @@ class _EditTaskSheet extends StatefulWidget {
 class _EditTaskSheetState extends State<_EditTaskSheet> {
   late final TextEditingController _titleCtrl;
   late final TextEditingController _detailsCtrl;
+  late final TextEditingController _ownerCtrl;
+  late final TextEditingController _dueDateCtrl;
+  late final TextEditingController _dueTextCtrl;
+  late String _priority;
+  String? _dateError;
 
   @override
   void initState() {
     super.initState();
     _titleCtrl = TextEditingController(text: widget.task.title);
     _detailsCtrl = TextEditingController(text: widget.task.details);
+    _ownerCtrl = TextEditingController(text: widget.task.owner ?? '');
+    _dueDateCtrl = TextEditingController(text: widget.task.dueDate ?? '');
+    _dueTextCtrl = TextEditingController(text: widget.task.dueText ?? '');
+    _priority = widget.task.priority;
   }
 
   @override
   void dispose() {
     _titleCtrl.dispose();
     _detailsCtrl.dispose();
+    _ownerCtrl.dispose();
+    _dueDateCtrl.dispose();
+    _dueTextCtrl.dispose();
     super.dispose();
   }
 
   void _save() {
+    final dueDateText = _dueDateCtrl.text.trim();
+    if (dueDateText.isNotEmpty && !ExtractionValidator.isValidIsoDate(dueDateText)) {
+      setState(() => _dateError = 'Enter YYYY-MM-DD or leave empty');
+      return;
+    }
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) return;
+    final owner = _ownerCtrl.text.trim();
+    final dueText = _dueTextCtrl.text.trim();
     Navigator.of(context).pop(
-      widget.task.copyWith(title: title, details: _detailsCtrl.text.trim()),
+      widget.task.copyWith(
+        title: title,
+        details: _detailsCtrl.text.trim(),
+        owner: owner.isEmpty ? null : owner,
+        clearOwner: owner.isEmpty,
+        dueDate: dueDateText.isEmpty ? null : dueDateText,
+        clearDueDate: dueDateText.isEmpty,
+        dueText: dueText.isEmpty ? null : dueText,
+        clearDueText: dueText.isEmpty,
+        priority: _priority,
+      ),
     );
   }
 
@@ -614,32 +644,80 @@ class _EditTaskSheetState extends State<_EditTaskSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Edit Task', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _titleCtrl,
-            decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _detailsCtrl,
-            maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Details', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-              const SizedBox(width: 8),
-              FilledButton(onPressed: _save, child: const Text('Save')),
-            ],
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Edit Task', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _titleCtrl,
+              decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _detailsCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Details', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _ownerCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Owner (leave empty if unassigned)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _dueDateCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Due date (YYYY-MM-DD)',
+                      errorText: _dateError,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _priority,
+                    decoration: const InputDecoration(labelText: 'Priority', border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: 'high', child: Text('High')),
+                      DropdownMenuItem(value: 'medium', child: Text('Medium')),
+                      DropdownMenuItem(value: 'low', child: Text('Low')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _priority = v);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _dueTextCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Spoken due text (optional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: _save, child: const Text('Save')),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
