@@ -24,6 +24,7 @@ class RecorderService {
 
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _streamSub;
+  StreamSubscription<RecordState>? _stateSub;
   Timer? _ticker;
 
   final AudioChunker _chunker = AudioChunker();
@@ -91,6 +92,20 @@ class RecorderService {
           noiseSuppress: false,
         ),
       );
+
+      _stateSub = recorder.onStateChanged().listen((state) {
+        if (state == RecordState.pause && !_isStopping) {
+          _foregroundService.updateNotification(
+            title: 'Recording paused (audio interrupted)',
+            text: 'Waiting for audio focus to resume',
+          );
+        } else if (state == RecordState.record && !_isStopping) {
+          _foregroundService.updateNotification(
+            title: 'Recording meeting',
+            text: 'Microphone active • Chunk ${_nextChunkIndex + 1}',
+          );
+        }
+      });
 
       _streamSub = stream.listen(
         (Uint8List data) {
@@ -198,6 +213,10 @@ class RecorderService {
     } catch (_) {}
 
     _acceptingStreamData = false;
+    await _stateSub?.cancel();
+    _stateSub = null;
+    await _stateSub?.cancel();
+    _stateSub = null;
     await _streamSub?.cancel();
     _streamSub = null;
     await _writeQueue;
@@ -234,6 +253,8 @@ class RecorderService {
     _acceptingStreamData = false;
     _ticker?.cancel();
     _ticker = null;
+    await _stateSub?.cancel();
+    _stateSub = null;
     await _streamSub?.cancel();
     _streamSub = null;
     try {
