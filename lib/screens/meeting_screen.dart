@@ -28,6 +28,18 @@ class _MeetingScreenState extends State<MeetingScreen> {
     super.dispose();
   }
 
+  Future<void> _editTask(Meeting meeting, TaskItem task) async {
+    final updated = await showModalBottomSheet<TaskItem>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _EditTaskSheet(task: task),
+    );
+    if (updated != null) {
+      await widget.store.updateTask(meeting.id, updated);
+    }
+  }
+
   Future<void> _toggleChunkAudio(Meeting meeting, AudioChunk chunk) async {
     final path = await widget.store.chunkFilePath(meeting.id, chunk.fileName);
     await _player.togglePlay(fileName: chunk.fileName, filePath: path);
@@ -79,6 +91,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                       _TasksTab(
                         meeting: meeting,
                         onToggleDone: (task) => widget.store.toggleTaskDone(meeting.id, task.id),
+                        onEdit: (task) => _editTask(meeting, task),
                         onRetry: () => widget.store.retryMeeting(meeting.id),
                       ),
                     ],
@@ -398,11 +411,13 @@ class _MinutesTab extends StatelessWidget {
 class _TasksTab extends StatelessWidget {
   final Meeting meeting;
   final ValueChanged<TaskItem> onToggleDone;
+  final ValueChanged<TaskItem> onEdit;
   final VoidCallback onRetry;
 
   const _TasksTab({
     required this.meeting,
     required this.onToggleDone,
+    required this.onEdit,
     required this.onRetry,
   });
 
@@ -460,16 +475,28 @@ class _TasksTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Text(
-                          task.title,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            decoration: task.isDone ? TextDecoration.lineThrough : null,
-                            color: task.isDone ? theme.colorScheme.onSurfaceVariant : null,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Text(
+                                task.title,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  decoration: task.isDone ? TextDecoration.lineThrough : null,
+                                  color: task.isDone ? theme.colorScheme.onSurfaceVariant : null,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined, size: 20),
+                            tooltip: 'Edit task',
+                            onPressed: () => onEdit(task),
+                          ),
+                        ],
                       ),
                 if (task.details.isNotEmpty) ...[
                   const SizedBox(height: 4),
@@ -541,6 +568,77 @@ class _MetaChip extends StatelessWidget {
           Icon(icon, size: 13, color: theme.colorScheme.onSurfaceVariant),
           const SizedBox(width: 4),
           Text(label, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditTaskSheet extends StatefulWidget {
+  final TaskItem task;
+
+  const _EditTaskSheet({required this.task});
+
+  @override
+  State<_EditTaskSheet> createState() => _EditTaskSheetState();
+}
+
+class _EditTaskSheetState extends State<_EditTaskSheet> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _detailsCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.task.title);
+    _detailsCtrl = TextEditingController(text: widget.task.details);
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _detailsCtrl.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final title = _titleCtrl.text.trim();
+    if (title.isEmpty) return;
+    Navigator.of(context).pop(
+      widget.task.copyWith(title: title, details: _detailsCtrl.text.trim()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Edit Task', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _titleCtrl,
+            decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _detailsCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Details', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: _save, child: const Text('Save')),
+            ],
+          ),
         ],
       ),
     );

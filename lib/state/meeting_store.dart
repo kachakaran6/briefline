@@ -226,6 +226,16 @@ class MeetingStore extends ChangeNotifier {
     await saveMeeting(meeting.copyWith(extraction: extraction.copyWith(tasks: tasks)));
   }
 
+  Future<void> updateTask(String meetingId, TaskItem updatedTask) async {
+    final meeting = getMeetingById(meetingId);
+    final extraction = meeting?.extraction;
+    if (meeting == null || extraction == null) return;
+    final tasks = extraction.tasks
+        .map((t) => t.id == updatedTask.id ? updatedTask : t)
+        .toList();
+    await saveMeeting(meeting.copyWith(extraction: extraction.copyWith(tasks: tasks)));
+  }
+
   Future<void> deleteMeeting(String meetingId) async {
     if (_activeRecordingId == meetingId) {
       await stopRecording();
