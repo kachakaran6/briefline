@@ -2,6 +2,13 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [0.2.0] - 2026-12-23
+
+### Added
+- Light and dark Material 3 themes, app root, and named routes.
+- `Meeting`, `AudioChunk`, `TaskItem`, `DecisionItem`, `MinuteTopic`, and `ExtractionResult` models with JSON serialization tests.
+- Home screen scaffold, empty state, and reusable `ErrorView` widget.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added
