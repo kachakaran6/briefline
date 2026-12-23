@@ -114,7 +114,7 @@ class OpenRouterClient {
         lastError = error;
         final isRetryable = response.statusCode == 429 || response.statusCode >= 500;
         if (!isRetryable || attempt >= _maxRetries) throw error;
-        await _delay(Duration(seconds: 1 << (attempt + 1)));
+        await _delay(_computeRetryDelay(attempt: attempt, retryAfterHeader: response.headers['retry-after']));
       } on OpenRouterException {
         rethrow;
       } on TimeoutException {
@@ -171,6 +171,27 @@ class OpenRouterClient {
       statusCode: statusCode,
       message: 'OpenRouter error ($statusCode): $msg',
     );
+  }
+
+  static Duration _computeRetryDelay({
+    required int attempt,
+    String? retryAfterHeader,
+  }) {
+    if (retryAfterHeader != null && retryAfterHeader.trim().isNotEmpty) {
+      final trimmed = retryAfterHeader.trim();
+      final seconds = int.tryParse(trimmed);
+      if (seconds != null && seconds > 0) {
+        return Duration(seconds: seconds.clamp(1, 60));
+      }
+      try {
+        final retryDate = HttpDate.parse(trimmed);
+        final diff = retryDate.difference(DateTime.now().toUtc());
+        if (diff.inSeconds > 0) {
+          return Duration(seconds: diff.inSeconds.clamp(1, 60));
+        }
+      } catch (_) {}
+    }
+    return Duration(seconds: 1 << (attempt + 1));
   }
 
   static String extractErrorMessage(String body) {
