@@ -72,6 +72,8 @@ class _RecordingScreenState extends State<RecordingScreen> {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                    const SizedBox(height: 32),
+                    _InputLevelMeter(level: widget.store.inputLevel),
                     if (widget.store.recordingError != null) ...[
                       const SizedBox(height: 12),
                       Text(
@@ -124,5 +126,55 @@ class _RecordingScreenState extends State<RecordingScreen> {
       return '${hours.toString().padLeft(2, '0')}:$mins:$secs';
     }
     return '$mins:$secs';
+  }
+}
+
+class _InputLevelMeter extends StatelessWidget {
+  final double level;
+
+  const _InputLevelMeter({required this.level});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const barCount = 24;
+    final activeBars = (level * barCount).round().clamp(0, barCount);
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(barCount, (i) {
+            final isActive = i < activeBars;
+            final Color color;
+            if (!isActive) {
+              color = theme.colorScheme.surfaceContainerHighest;
+            } else if (i > barCount * 0.8) {
+              color = theme.colorScheme.error;
+            } else if (i > barCount * 0.55) {
+              color = Colors.amber.shade700;
+            } else {
+              color = theme.colorScheme.primary;
+            }
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 80),
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              width: 8,
+              height: 16 + (i % 4 == 0 ? 12 : 4).toDouble(),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Input level',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
   }
 }
