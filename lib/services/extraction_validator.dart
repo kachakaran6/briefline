@@ -13,6 +13,8 @@ class ExtractionValidationException implements Exception {
 class ExtractionValidator {
   ExtractionValidator._();
 
+  static const Set<String> _validPriorities = {'high', 'medium', 'low'};
+
   static String stripCodeFences(String raw) {
     var text = raw.trim();
     final fenceStart = RegExp(r'^```[a-zA-Z0-9_-]*\s*\r?\n?');
@@ -73,6 +75,61 @@ class ExtractionValidator {
       decisions.add(DecisionItem(text: text, evidence: evidence));
     }
     return decisions;
+  }
+
+  static List<TaskItem> parseTasks(Map<String, dynamic> decoded) {
+    final rawTasks = requireList(decoded, 'tasks');
+    final tasks = <TaskItem>[];
+    for (var i = 0; i < rawTasks.length; i++) {
+      final item = rawTasks[i];
+      if (item is! Map<String, dynamic>) {
+        throw ExtractionValidationException('tasks[$i] must be an object.');
+      }
+      final title = requireString(item, 'title', path: 'tasks[$i].title');
+      final details = requireString(item, 'details', path: 'tasks[$i].details');
+      final owner = optionalString(item, 'owner', path: 'tasks[$i].owner');
+      final dueDate = optionalString(item, 'due_date', path: 'tasks[$i].due_date');
+      final dueText = optionalString(item, 'due_text', path: 'tasks[$i].due_text');
+      final priority = requireString(item, 'priority', path: 'tasks[$i].priority');
+      if (!_validPriorities.contains(priority)) {
+        throw ExtractionValidationException(
+          'tasks[$i].priority "$priority" must be one of high, medium, low.',
+        );
+      }
+      final evidence = requireString(item, 'evidence', path: 'tasks[$i].evidence');
+      tasks.add(
+        TaskItem(
+          id: 'task_${DateTime.now().microsecondsSinceEpoch}_$i',
+          title: title,
+          details: details,
+          owner: owner,
+          dueDate: dueDate,
+          dueText: dueText,
+          priority: priority,
+          evidence: evidence,
+        ),
+      );
+    }
+    return tasks;
+  }
+
+  static ExtractionResult parseAndValidate({
+    required String rawResponse,
+    required String transcript,
+    String? modelUsed,
+  }) {
+    final decoded = decodeJsonObject(rawResponse);
+    final title = requireString(decoded, 'title');
+    final summary = requireString(decoded, 'summary');
+    return ExtractionResult(
+      title: title,
+      summary: summary,
+      minutes: parseMinutes(decoded),
+      decisions: parseDecisions(decoded),
+      tasks: parseTasks(decoded),
+      openQuestions: parseOpenQuestions(decoded),
+      modelUsed: modelUsed,
+    );
   }
 
   static List<String> parseOpenQuestions(Map<String, dynamic> decoded) {
