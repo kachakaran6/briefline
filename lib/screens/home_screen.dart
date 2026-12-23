@@ -23,7 +23,36 @@ class HomeScreen extends StatelessWidget {
               ),
               actions: const [SizedBox.shrink()],
             ),
-          const Expanded(child: SizedBox.expand()),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.mic_none_rounded,
+                      size: 64,
+                      color: colorScheme.outline,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'No meetings yet',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Tap Start below when a meeting begins. Audio is recorded in chunks and processed automatically.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           SafeArea(
             top: false,
             child: Padding(
