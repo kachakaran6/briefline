@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'routes.dart';
+import 'screens/home_screen.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -21,9 +22,7 @@ class BrieflineApp extends StatelessWidget {
       themeMode: ThemeMode.system,
       initialRoute: AppRoutes.home,
       routes: {
-        AppRoutes.home: (_) => const Scaffold(
-              body: Center(child: Text('Briefline')),
-            ),
+        AppRoutes.home: (_) => const HomeScreen(),
       },
     );
   }
