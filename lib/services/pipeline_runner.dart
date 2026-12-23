@@ -138,6 +138,31 @@ class PipelineRunner {
     }
   }
 
+  static String buildExtractionUserPrompt(Meeting meeting, String transcript) {
+    final local = meeting.createdAt.toLocal();
+    final dateStr =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    final weekday = weekdays[local.weekday - 1];
+    final offsetMin = meeting.timeZoneOffsetMinutes;
+    final sign = offsetMin >= 0 ? '+' : '-';
+    final absMin = offsetMin.abs();
+    final offsetStr =
+        '$sign${(absMin ~/ 60).toString().padLeft(2, '0')}:${(absMin % 60).toString().padLeft(2, '0')}';
+    return 'Meeting date: $dateStr\n'
+        'Weekday: $weekday\n'
+        'Timezone: ${meeting.timeZoneName} (UTC$offsetStr)\n\n'
+        'Transcript:\n$transcript';
+  }
+
   static Meeting _replaceChunk(Meeting meeting, AudioChunk updatedChunk) {
     final chunks = [...meeting.chunks];
     final idx = chunks.indexWhere((c) => c.index == updatedChunk.index);
