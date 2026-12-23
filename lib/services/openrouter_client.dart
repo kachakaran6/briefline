@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -46,8 +47,35 @@ class OpenRouterClient {
     };
   }
 
-  Future<http.Response> postRaw(Uri uri, String body) {
-    return _httpClient.post(uri, headers: buildHeaders(), body: body);
+  Future<String> transcribeWav({
+    required Uint8List wavBytes,
+    String model = Config.sttModel,
+  }) async {
+    Config.assertFreeModel(model);
+    final uri = Uri.parse('${Config.openRouterBaseUrl}/audio/transcriptions');
+    final body = jsonEncode({
+      'model': model,
+      'input_audio': {
+        'data': base64Encode(wavBytes),
+        'format': 'wav',
+      },
+    });
+    final response = await _httpClient.post(uri, headers: buildHeaders(), body: body);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw OpenRouterException(
+        kind: response.statusCode >= 500 ? ErrorKind.network : ErrorKind.unknown,
+        statusCode: response.statusCode,
+        message: 'OpenRouter error (${response.statusCode}): ${extractErrorMessage(response.body)}',
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['text'] is! String) {
+      throw OpenRouterException(
+        kind: ErrorKind.unknown,
+        message: 'Unexpected transcription response from $model: missing "text".',
+      );
+    }
+    return (decoded['text'] as String).trim();
   }
 
   static String extractErrorMessage(String body) {
