@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config.dart';
 import '../models/meeting.dart';
 import '../state/meeting_store.dart';
+import '../widgets/status_chip.dart';
 
 class HomeScreen extends StatelessWidget {
   final MeetingStore store;
@@ -151,6 +152,8 @@ class _MeetingCard extends StatelessWidget {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  StatusChip(meeting: meeting),
                 ],
               ),
             ),
