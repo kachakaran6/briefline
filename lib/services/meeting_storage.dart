@@ -51,4 +51,16 @@ class MeetingStorage {
     await tmpFile.writeAsString(encoded, flush: true);
     await tmpFile.rename(jsonFile.path);
   }
+
+  Future<Meeting?> loadMeeting(String meetingId) async {
+    final dir = await meetingDir(meetingId);
+    return _loadFromDir(dir);
+  }
+
+  Future<Meeting?> _loadFromDir(Directory dir) async {
+    final jsonFile = File('${dir.path}${Platform.pathSeparator}meeting.json');
+    if (!await jsonFile.exists()) return null;
+    final raw = await jsonFile.readAsString();
+    return Meeting.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  }
 }
