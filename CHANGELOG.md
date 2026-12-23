@@ -2,6 +2,13 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [0.7.0] - 2026-12-23
+
+### Added
+- Verbatim extraction prompt and OpenRouter chat completion support (`z-ai/glm-5.3:free`, fallback `nvidia/nemotron-3-ultra-550b-a55b:free`, temperature `0`).
+- Strict JSON schema, `YYYY-MM-DD` calendar date, and case/whitespace-insensitive evidence verification (`Needs review`).
+- Automatic validation-error retry, fallback model switching, empty-transcript skip, and startup resume.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added
