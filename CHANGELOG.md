@@ -2,6 +2,11 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [1.0.1] - 2026-12-23
+
+### Fixed
+- Cap Gradle JVM heap (`-Xmx2G`) and worker count (`2`) so Android release APK builds succeed on hosts with limited free RAM.
+
 ## [1.0.0] - 2026-12-23
 
 ### Added
