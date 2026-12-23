@@ -2,6 +2,13 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [0.5.0] - 2026-12-23
+
+### Added
+- Android `microphone` foreground service (`flutter_foreground_task`) with wake lock and live timer notification.
+- Android 13+ notification permission request and audio interruption status updates.
+- Battery optimization guidance for long screen-off recordings.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

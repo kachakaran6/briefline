@@ -6,8 +6,8 @@ import 'package:record/record.dart';
 import '../config.dart';
 import '../models/meeting.dart';
 import 'audio_chunker.dart';
+import 'foreground_service.dart';
 import 'meeting_storage.dart';
-import 'permission_service.dart';
 import 'wav_writer.dart';
 
 typedef ChunkClosedCallback = Future<void> Function(AudioChunk chunk);
@@ -20,10 +20,11 @@ typedef ActiveChunkProgressCallback = void Function({
 
 class RecorderService {
   final MeetingStorage _storage;
-  final PermissionService _permissions;
+  final ForegroundRecordingService _foregroundService;
 
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _streamSub;
+  StreamSubscription<RecordState>? _stateSub;
   Timer? _ticker;
 
   final AudioChunker _chunker = AudioChunker();
@@ -32,6 +33,7 @@ class RecorderService {
   String? _activeMeetingId;
   DateTime? _startedAt;
   double _latestLevel = 0.0;
+  int _lastNotificationSecond = -1;
 
   Future<void> _writeQueue = Future.value();
   bool _isStopping = false;
@@ -39,13 +41,13 @@ class RecorderService {
 
   RecorderService({
     required this._storage,
-    PermissionService? permissions,
-  }) : _permissions = permissions ?? PermissionService();
+    ForegroundRecordingService? foregroundService,
+  }) : _foregroundService = foregroundService ?? ForegroundRecordingService();
 
   bool get isRecording => _activeMeetingId != null && !_isStopping;
 
   Future<String?> ensurePermissions() =>
-      _permissions.ensureMicrophonePermission();
+      _foregroundService.ensurePermissions();
 
   Future<void> start({
     required String meetingId,
@@ -61,6 +63,7 @@ class RecorderService {
     _chunker.reset();
     _nextChunkIndex = 0;
     _latestLevel = 0.0;
+    _lastNotificationSecond = -1;
     _writeQueue = Future.value();
     _activeMeetingId = meetingId;
     _startedAt = DateTime.now();
@@ -75,6 +78,8 @@ class RecorderService {
       throw StateError('Microphone permission not granted.');
     }
 
+    await _foregroundService.start(title: 'Recording meeting');
+
     try {
       await _openNextChunkWriter(meetingId);
       final stream = await recorder.startStream(
@@ -87,6 +92,20 @@ class RecorderService {
           noiseSuppress: false,
         ),
       );
+
+      _stateSub = recorder.onStateChanged().listen((state) {
+        if (state == RecordState.pause && !_isStopping) {
+          _foregroundService.updateNotification(
+            title: 'Recording paused (audio interrupted)',
+            text: 'Waiting for audio focus to resume',
+          );
+        } else if (state == RecordState.record && !_isStopping) {
+          _foregroundService.updateNotification(
+            title: 'Recording meeting',
+            text: 'Microphone active • Chunk ${_nextChunkIndex + 1}',
+          );
+        }
+      });
 
       _streamSub = stream.listen(
         (Uint8List data) {
@@ -117,6 +136,15 @@ class RecorderService {
           normalizedLevel: _latestLevel,
         );
         _latestLevel *= 0.85;
+        final elapsedSeconds = elapsedMs ~/ 1000;
+        if (elapsedSeconds != _lastNotificationSecond) {
+          _lastNotificationSecond = elapsedSeconds;
+          final formatted = _formatDuration(Duration(seconds: elapsedSeconds));
+          _foregroundService.updateNotification(
+            title: 'Recording meeting',
+            text: '$formatted • Chunk ${_nextChunkIndex + 1}',
+          );
+        }
       });
     } catch (e) {
       await _cleanupOnStartFailure();
@@ -185,6 +213,10 @@ class RecorderService {
     } catch (_) {}
 
     _acceptingStreamData = false;
+    await _stateSub?.cancel();
+    _stateSub = null;
+    await _stateSub?.cancel();
+    _stateSub = null;
     await _streamSub?.cancel();
     _streamSub = null;
     await _writeQueue;
@@ -212,6 +244,7 @@ class RecorderService {
     _chunker.reset();
     _activeMeetingId = null;
     _startedAt = null;
+    await _foregroundService.stop();
     return finalChunk;
   }
 
@@ -220,6 +253,8 @@ class RecorderService {
     _acceptingStreamData = false;
     _ticker?.cancel();
     _ticker = null;
+    await _stateSub?.cancel();
+    _stateSub = null;
     await _streamSub?.cancel();
     _streamSub = null;
     try {
@@ -232,5 +267,16 @@ class RecorderService {
     _recorder = null;
     _activeMeetingId = null;
     _startedAt = null;
+    await _foregroundService.stop();
+  }
+
+  static String _formatDuration(Duration d) {
+    final hours = d.inHours;
+    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:$mins:$secs';
+    }
+    return '$mins:$secs';
   }
 }

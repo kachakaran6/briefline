@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 import 'routes.dart';
 import 'screens/home_screen.dart';
@@ -7,6 +8,7 @@ import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterForegroundTask.initCommunicationPort();
   runApp(const BrieflineApp());
 }
 
@@ -38,16 +40,18 @@ class _BrieflineAppState extends State<BrieflineApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Briefline',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      initialRoute: AppRoutes.home,
-      routes: {
-        AppRoutes.home: (_) => HomeScreen(store: _store),
-      },
+    return WithForegroundTask(
+      child: MaterialApp(
+        title: 'Briefline',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.system,
+        initialRoute: AppRoutes.home,
+        routes: {
+          AppRoutes.home: (_) => HomeScreen(store: _store),
+        },
+      ),
     );
   }
 }
