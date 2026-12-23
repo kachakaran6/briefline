@@ -173,9 +173,11 @@ class _InputLevelMeter extends StatelessWidget {
     final theme = Theme.of(context);
     const barCount = 24;
     final activeBars = (level * barCount).round().clamp(0, barCount);
-    return Column(
-      children: [
-        Row(
+    return Semantics(
+      label: 'Microphone input level ${(level * 100).round()} percent',
+      child: Column(
+        children: [
+          Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(barCount, (i) {
             final isActive = i < activeBars;
@@ -208,7 +210,8 @@ class _InputLevelMeter extends StatelessWidget {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 }

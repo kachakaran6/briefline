@@ -132,8 +132,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     height: 60,
-                    child: FilledButton.icon(
-                      onPressed: _starting ? null : _onStartPressed,
+                    child: Semantics(
+                      button: true,
+                      label: widget.store.isRecording
+                          ? 'Return to active recording'
+                          : 'Start new meeting recording',
+                      child: FilledButton.icon(
+                        onPressed: _starting ? null : _onStartPressed,
                       icon: Icon(
                         widget.store.isRecording ? Icons.graphic_eq : Icons.mic_rounded,
                         size: 26,
@@ -147,6 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                       ),
                     ),
+                      ),
                   ),
                 ),
               ),
