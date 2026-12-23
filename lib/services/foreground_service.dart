@@ -86,6 +86,17 @@ class ForegroundRecordingService {
     }
   }
 
+  Future<void> updateNotification({
+    required String title,
+    required String text,
+  }) async {
+    if (!await FlutterForegroundTask.isRunningService) return;
+    await FlutterForegroundTask.updateService(
+      notificationTitle: title,
+      notificationText: text,
+    );
+  }
+
   Future<void> stop() async {
     if (await FlutterForegroundTask.isRunningService) {
       await FlutterForegroundTask.stopService();

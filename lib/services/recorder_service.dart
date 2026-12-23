@@ -32,6 +32,7 @@ class RecorderService {
   String? _activeMeetingId;
   DateTime? _startedAt;
   double _latestLevel = 0.0;
+  int _lastNotificationSecond = -1;
 
   Future<void> _writeQueue = Future.value();
   bool _isStopping = false;
@@ -61,6 +62,7 @@ class RecorderService {
     _chunker.reset();
     _nextChunkIndex = 0;
     _latestLevel = 0.0;
+    _lastNotificationSecond = -1;
     _writeQueue = Future.value();
     _activeMeetingId = meetingId;
     _startedAt = DateTime.now();
@@ -119,6 +121,15 @@ class RecorderService {
           normalizedLevel: _latestLevel,
         );
         _latestLevel *= 0.85;
+        final elapsedSeconds = elapsedMs ~/ 1000;
+        if (elapsedSeconds != _lastNotificationSecond) {
+          _lastNotificationSecond = elapsedSeconds;
+          final formatted = _formatDuration(Duration(seconds: elapsedSeconds));
+          _foregroundService.updateNotification(
+            title: 'Recording meeting',
+            text: '$formatted • Chunk ${_nextChunkIndex + 1}',
+          );
+        }
       });
     } catch (e) {
       await _cleanupOnStartFailure();
@@ -236,5 +247,15 @@ class RecorderService {
     _activeMeetingId = null;
     _startedAt = null;
     await _foregroundService.stop();
+  }
+
+  static String _formatDuration(Duration d) {
+    final hours = d.inHours;
+    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:$mins:$secs';
+    }
+    return '$mins:$secs';
   }
 }
