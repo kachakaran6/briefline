@@ -77,7 +77,6 @@ class MeetingStore extends ChangeNotifier {
   }
 
   Future<void> saveMeeting(Meeting updated) async {
-    await _storage.saveMeeting(updated);
     final idx = _meetings.indexWhere((m) => m.id == updated.id);
     if (idx >= 0) {
       _meetings = [..._meetings]..[idx] = updated;
@@ -85,6 +84,7 @@ class MeetingStore extends ChangeNotifier {
       _meetings = [updated, ..._meetings];
     }
     notifyListeners();
+    await _storage.saveMeeting(updated);
   }
 
   Future<Meeting> startRecording() async {

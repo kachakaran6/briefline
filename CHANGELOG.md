@@ -2,6 +2,13 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [1.0.0] - 2026-12-23
+
+### Added
+- Accessibility semantics labels and permanent microphone denial Settings action.
+- Home and Tasks widget test suites.
+- Complete setup, run/build, privacy/limits README documentation and acceptance record.
+
 ## [0.8.0] - 2026-12-23
 
 ### Added
