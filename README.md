@@ -18,3 +18,26 @@ Model IDs live in [`lib/config.dart`](lib/config.dart) and enforce `:free` suffi
 
 Briefline runs an Android `microphone` foreground service with a partial wake lock and persistent notification while recording.
 On devices with aggressive OEM background killers (e.g. MIUI, ColorOS, OneUI), set Battery usage for Briefline to **Unrestricted** in Android App Info if recordings stop after locking the screen.
+
+## Run & Build Commands
+
+Install dependencies:
+```bash
+flutter pub get
+```
+
+Run on Android (pass API key via `--dart-define`):
+```bash
+flutter run --dart-define=OPENROUTER_API_KEY=sk-or-v1-your-key
+```
+
+Build release APK:
+```bash
+flutter build apk --release --dart-define=OPENROUTER_API_KEY=sk-or-v1-your-key
+```
+
+Analyze and test:
+```bash
+flutter analyze
+flutter test
+```
