@@ -139,6 +139,32 @@ class PipelineRunner {
     }
   }
 
+  Future<ExtractionResult> extractWithFallback({
+    required String userPrompt,
+    required String transcript,
+  }) async {
+    try {
+      return await extractWithSingleModel(
+        model: Config.extractionModel,
+        userPrompt: userPrompt,
+        transcript: transcript,
+      );
+    } on OpenRouterException catch (e) {
+      if (e.kind == ErrorKind.dailyCapReached) rethrow;
+      return extractWithSingleModel(
+        model: Config.extractionFallbackModel,
+        userPrompt: userPrompt,
+        transcript: transcript,
+      );
+    } on ExtractionValidationException {
+      return extractWithSingleModel(
+        model: Config.extractionFallbackModel,
+        userPrompt: userPrompt,
+        transcript: transcript,
+      );
+    }
+  }
+
   Future<ExtractionResult> extractWithSingleModel({
     required String model,
     required String userPrompt,
