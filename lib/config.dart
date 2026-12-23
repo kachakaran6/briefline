@@ -2,6 +2,7 @@
 class Config {
   Config._();
 
+  static const String appVersion = '1.0.0';
   static const String openRouterBaseUrl = 'https://openrouter.ai/api/v1';
 
   /// Provided at build/run time via --dart-define=OPENROUTER_API_KEY=...
