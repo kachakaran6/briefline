@@ -66,6 +66,13 @@ class MeetingStore extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+    for (final meeting in _meetings) {
+      if (meeting.status == MeetingStatus.transcribing ||
+          meeting.status == MeetingStatus.transcribed ||
+          meeting.status == MeetingStatus.extracting) {
+        _pipeline.processMeeting(meeting.id);
+      }
+    }
   }
 
   Future<void> saveMeeting(Meeting updated) async {
