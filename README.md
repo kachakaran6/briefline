@@ -1,13 +1,18 @@
 # Briefline
 
-Android-first meeting recorder that captures raw PCM audio, transcribes chunks incrementally, and extracts structured minutes, decisions, and tasks.
+Android-first meeting recorder that captures raw PCM audio in WAV chunks, transcribes chunks incrementally while recording continues, and extracts structured minutes, decisions, and tasks using OpenRouter free-tier models.
 
-## Overview
+## Setup
 
-- **Record**: Capture PCM 16-bit 16 kHz mono WAV chunks with a microphone foreground service.
-- **Transcribe**: Stream closed chunks to OpenRouter free STT (`fish-audio/transcribe-2-pro:free`).
-- **Extract**: Generate minutes, decisions, and tasks using OpenRouter free LLMs (`z-ai/glm-5.3:free`, fallback `nvidia/nemotron-3-ultra-550b-a55b:free`).
-- **Review**: Edit tasks, check off action items, and share summaries as text.
+### Prerequisites
+- Flutter stable SDK (`3.44+` / Dart `3.12+`)
+- Android SDK (`compileSdk 37`) and an Android device or emulator with microphone access
+- A free OpenRouter API key from <https://openrouter.ai/>
+
+### Models (`:free` only)
+Model IDs live in [`lib/config.dart`](lib/config.dart) and enforce `:free` suffixes:
+- Speech to text: `fish-audio/transcribe-2-pro:free` (no fallback)
+- Extraction: `z-ai/glm-5.3:free` (fallback: `nvidia/nemotron-3-ultra-550b-a55b:free`)
 
 ## Background Recording & Battery Settings
 
