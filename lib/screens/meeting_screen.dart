@@ -31,7 +31,10 @@ class MeetingScreen extends StatelessWidget {
           ),
           body: Column(
             children: [
-              _PipelineBanner(meeting: meeting),
+              _PipelineBanner(
+                meeting: meeting,
+                onRetry: () => store.retryMeeting(meeting.id),
+              ),
               Expanded(child: _TranscriptTab(meeting: meeting)),
             ],
           ),
@@ -98,8 +101,9 @@ class _TranscriptTab extends StatelessWidget {
 
 class _PipelineBanner extends StatelessWidget {
   final Meeting meeting;
+  final VoidCallback onRetry;
 
-  const _PipelineBanner({required this.meeting});
+  const _PipelineBanner({required this.meeting, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +122,31 @@ class _PipelineBanner extends StatelessWidget {
             Text('Transcribing: $done of $total', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 6),
             LinearProgressIndicator(value: progress),
+          ],
+        ),
+      );
+    }
+    if (meeting.status == MeetingStatus.failed) {
+      final isDailyCap = meeting.errorKind == ErrorKind.dailyCapReached;
+      return Container(
+        width: double.infinity,
+        color: scheme.errorContainer,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          children: [
+            Icon(
+              isDailyCap ? Icons.hourglass_bottom : Icons.error_outline,
+              color: scheme.onErrorContainer,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                meeting.errorMessage ?? 'Processing failed. Audio is saved.',
+                style: TextStyle(color: scheme.onErrorContainer, fontSize: 13),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
           ],
         ),
       );

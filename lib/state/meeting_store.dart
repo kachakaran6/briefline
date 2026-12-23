@@ -183,6 +183,27 @@ class MeetingStore extends ChangeNotifier {
     return current;
   }
 
+  Future<void> retryMeeting(String meetingId) async {
+    final current = getMeetingById(meetingId);
+    if (current == null || current.status == MeetingStatus.recording) return;
+    final resetChunks = current.chunks
+        .map((c) => c.status == ChunkStatus.done
+            ? c
+            : c.copyWith(status: ChunkStatus.pending, clearError: true))
+        .toList();
+    final allTranscribed = resetChunks.isNotEmpty &&
+        resetChunks.every((c) => c.status == ChunkStatus.done);
+    final updated = current.copyWith(
+      status: allTranscribed ? MeetingStatus.transcribed : MeetingStatus.transcribing,
+      chunks: resetChunks,
+      clearErrorMessage: true,
+      errorKind: ErrorKind.none,
+      clearFailedStage: true,
+    );
+    await saveMeeting(updated);
+    _pipeline.processMeeting(meetingId);
+  }
+
   Future<void> deleteMeeting(String meetingId) async {
     if (_activeRecordingId == meetingId) {
       await stopRecording();
