@@ -251,14 +251,64 @@ class _MinutesTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (meeting.extraction == null) {
+    final theme = Theme.of(context);
+    final ext = meeting.extraction;
+    if (ext == null) {
       return Center(
-        child: meeting.status == MeetingStatus.failed
-            ? FilledButton(onPressed: onRetry, child: const Text('Retry'))
-            : const Text('Minutes will appear once extraction completes.'),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (meeting.status == MeetingStatus.failed) ...[
+                Text(meeting.errorMessage ?? 'Extraction failed.', textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: onRetry, child: const Text('Retry')),
+              ] else ...[
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                const Text('Minutes will appear once extraction completes.'),
+              ],
+            ],
+          ),
+        ),
       );
     }
-    return const SizedBox.shrink();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (ext.summary.isNotEmpty) ...[
+          Card(
+            elevation: 0,
+            color: theme.colorScheme.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Summary',
+                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(ext.summary, style: theme.textTheme.bodyMedium),
+                  if (ext.modelUsed != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Model: ${ext.modelUsed}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ],
+    );
   }
 }
 
