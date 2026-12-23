@@ -1,0 +1,43 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+
+# Android build artifacts
+android/.gradle/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+*.apk
+*.aab
+*.ap_
+
+# Secrets and local environment files
+.env
+.env.*
+*.key
+*.pem
+*.jks
+*.keystore
+key.properties
+
+# Recorded audio, meeting data, and transcripts
+*.wav
+*.pcm
+*.m4a
+meetings/
+meeting.json
+
+# OS files
+.DS_Store
+Thumbs.db
