@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:permission_handler/permission_handler.dart';
+
 import '../config.dart';
 import '../models/meeting.dart';
 import '../state/meeting_store.dart';
@@ -63,7 +65,16 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      final msg = e.toString();
+      final permanent = msg.toLowerCase().contains('permanently denied');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          action: permanent
+              ? const SnackBarAction(label: 'Settings', onPressed: openAppSettings)
+              : null,
+        ),
+      );
     } finally {
       if (mounted) setState(() => _starting = false);
     }
