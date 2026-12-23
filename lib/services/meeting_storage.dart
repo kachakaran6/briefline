@@ -52,6 +52,19 @@ class MeetingStorage {
     await tmpFile.rename(jsonFile.path);
   }
 
+  Future<List<Meeting>> loadAllMeetings() async {
+    final root = await getRootDir();
+    final entities = await root.list().toList();
+    final meetings = <Meeting>[];
+    for (final entity in entities) {
+      if (entity is! Directory) continue;
+      final meeting = await _loadFromDir(entity);
+      if (meeting != null) meetings.add(meeting);
+    }
+    meetings.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return meetings;
+  }
+
   Future<Meeting?> loadMeeting(String meetingId) async {
     final dir = await meetingDir(meetingId);
     return _loadFromDir(dir);
