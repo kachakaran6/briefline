@@ -2,6 +2,14 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [0.4.0] - 2026-12-23
+
+### Added
+- PCM 16-bit 16 kHz mono streaming via `record`, continuous WAV chunk writing, and regular disk flushes.
+- Sample-exact `AudioChunker` with 150s quiet-moment soft cuts and 210s forced cuts.
+- `RecordingScreen` with live elapsed timer, chunk indicator, and real-time input level meter.
+- Startup WAV header repair and crash recovery.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

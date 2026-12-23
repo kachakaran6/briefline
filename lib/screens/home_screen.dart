@@ -4,18 +4,48 @@ import '../config.dart';
 import '../models/meeting.dart';
 import '../state/meeting_store.dart';
 import '../widgets/status_chip.dart';
+import 'recording_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final MeetingStore store;
 
   const HomeScreen({super.key, required this.store});
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _starting = false;
+
+  Future<void> _onStartPressed() async {
+    if (widget.store.isRecording) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => RecordingScreen(store: widget.store)),
+      );
+      return;
+    }
+    setState(() => _starting = true);
+    try {
+      await widget.store.startRecording();
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => RecordingScreen(store: widget.store)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: store,
+      listenable: widget.store,
       builder: (context, _) {
-        final meetings = store.meetings;
+        final meetings = widget.store.meetings;
         final colorScheme = Theme.of(context).colorScheme;
         return Scaffold(
           appBar: AppBar(title: const Text('Briefline')),
@@ -31,20 +61,19 @@ class HomeScreen extends StatelessWidget {
                   actions: const [SizedBox.shrink()],
                 ),
               Expanded(
-                child: store.isLoading
+                child: widget.store.isLoading
                     ? const Center(child: CircularProgressIndicator())
                     : meetings.isEmpty
                         ? _EmptyMeetings(colorScheme: colorScheme)
                         : ListView.separated(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                             itemCount: meetings.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 10),
+                            separatorBuilder: (_, _) => const SizedBox(height: 10),
                             itemBuilder: (context, index) {
                               final meeting = meetings[index];
                               return _MeetingCard(
                                 meeting: meeting,
-                                onDelete: () => store.deleteMeeting(meeting.id),
+                                onDelete: () => widget.store.deleteMeeting(meeting.id),
                               );
                             },
                           ),
@@ -57,14 +86,18 @@ class HomeScreen extends StatelessWidget {
                     width: double.infinity,
                     height: 60,
                     child: FilledButton.icon(
-                      onPressed: () {},
-                      icon: const Icon(Icons.mic_rounded, size: 26),
-                      label: const Text(
-                        'Start',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      onPressed: _starting ? null : _onStartPressed,
+                      icon: Icon(
+                        widget.store.isRecording ? Icons.graphic_eq : Icons.mic_rounded,
+                        size: 26,
+                      ),
+                      label: Text(
+                        _starting
+                            ? 'Starting...'
+                            : (widget.store.isRecording
+                                ? 'Return to Active Recording'
+                                : 'Start'),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),
@@ -139,9 +172,7 @@ class _MeetingCard extends StatelessWidget {
                 children: [
                   Text(
                     meeting.displayTitle,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -157,11 +188,12 @@ class _MeetingCard extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: 'Delete meeting',
-              onPressed: onDelete,
-            ),
+            if (meeting.status != MeetingStatus.recording)
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: 'Delete meeting',
+                onPressed: onDelete,
+              ),
           ],
         ),
       ),
