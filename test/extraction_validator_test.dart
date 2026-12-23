@@ -61,5 +61,23 @@ void main() {
         throwsA(isA<ExtractionValidationException>()),
       );
     });
+    test('evidence matching ignores case/whitespace and flags missing quotes', () {
+      const transcript = 'Priya: I will book the vendor call for next Friday.';
+      const raw = '''{
+        "title": "Vendor",
+        "summary": "Vendor sync",
+        "minutes": [],
+        "decisions": [{"text": "Bad quote", "evidence": "invented quote"}],
+        "tasks": [
+          {"title": "Book call", "details": "", "owner": "Priya", "due_date": null, "due_text": "next Friday", "priority": "medium", "evidence": "I  will   BOOK the vendor call for\\nnext Friday."},
+          {"title": "Ghost task", "details": "", "owner": null, "due_date": null, "due_text": null, "priority": "low", "evidence": "Not in transcript"}
+        ],
+        "open_questions": []
+      }''';
+      final res = ExtractionValidator.parseAndValidate(rawResponse: raw, transcript: transcript);
+      expect(res.decisions.single.needsReview, isTrue);
+      expect(res.tasks[0].needsReview, isFalse);
+      expect(res.tasks[1].needsReview, isTrue);
+    });
   });
 }
