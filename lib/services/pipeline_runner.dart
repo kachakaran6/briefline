@@ -46,10 +46,10 @@ class PipelineRunner {
       final ordered = [...meeting.chunks]..sort((a, b) => a.index.compareTo(b.index));
       AudioChunk? nextChunk;
       for (final chunk in ordered) {
-        if (chunk.status != ChunkStatus.done) {
-          nextChunk = chunk;
-          break;
-        }
+        // Never re-send finished chunks.
+        if (chunk.status == ChunkStatus.done) continue;
+        nextChunk = chunk;
+        break;
       }
       if (nextChunk == null) {
         await _updateMeeting(
