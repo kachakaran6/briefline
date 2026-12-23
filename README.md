@@ -41,3 +41,9 @@ Analyze and test:
 flutter analyze
 flutter test
 ```
+
+## Privacy, Storage & Free-Tier Limits
+
+- **Local storage**: Each meeting is saved in `<app_documents>/meetings/<meeting_id>/` with `meeting.json` and `chunk_NNN.wav`. Audio is kept on disk until you delete the meeting.
+- **API key security (POC limit)**: `--dart-define=OPENROUTER_API_KEY=...` compiles the key into the client APK. For production, replace direct OpenRouter calls with an authenticated backend proxy.
+- **Free-tier daily cap**: OpenRouter `:free` models enforce daily request limits (`429`). When reached, Briefline keeps all audio and finished chunk transcripts and lets you tap **Retry** the next day.
