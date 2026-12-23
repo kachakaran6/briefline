@@ -63,6 +63,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
           child: Scaffold(
             appBar: AppBar(
               title: Text(meeting.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.share_outlined),
+                  tooltip: 'Share as text',
+                  onPressed: () => widget.store.shareMeetingText(meeting),
+                ),
+              ],
               bottom: const TabBar(
                 tabs: [
                   Tab(text: 'Transcript'),
@@ -93,6 +100,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                         meeting: meeting,
                         onToggleDone: (task) => widget.store.toggleTaskDone(meeting.id, task.id),
                         onEdit: (task) => _editTask(meeting, task),
+                        onShare: () => widget.store.shareMeetingText(meeting),
                         onRetry: () => widget.store.retryMeeting(meeting.id),
                       ),
                     ],
@@ -430,12 +438,14 @@ class _TasksTab extends StatelessWidget {
   final Meeting meeting;
   final ValueChanged<TaskItem> onToggleDone;
   final ValueChanged<TaskItem> onEdit;
+  final VoidCallback onShare;
   final VoidCallback onRetry;
 
   const _TasksTab({
     required this.meeting,
     required this.onToggleDone,
     required this.onEdit,
+    required this.onShare,
     required this.onRetry,
   });
 
@@ -467,7 +477,30 @@ class _TasksTab extends StatelessWidget {
     if (ext.tasks.isEmpty) {
       return const Center(child: Text('No action items were extracted from this meeting.'));
     }
-    return ListView.separated(
+    final doneCount = ext.tasks.where((t) => t.isDone).length;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: [
+              Text(
+                '$doneCount of ${ext.tasks.length} completed',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: onShare,
+                icon: const Icon(Icons.share_outlined, size: 18),
+                label: const Text('Share as text'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       itemCount: ext.tasks.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -543,6 +576,9 @@ class _TasksTab extends StatelessWidget {
           ),
         );
       },
+    ),
+        ),
+      ],
     );
   }
 }
