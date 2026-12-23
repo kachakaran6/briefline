@@ -40,20 +40,76 @@ class PipelineRunner {
   }
 
   Future<void> _runTranscriptionLoop(String meetingId) async {
-    final meeting = _getMeeting(meetingId);
-    if (meeting == null || meeting.status == MeetingStatus.recording) return;
-    final ordered = [...meeting.chunks]..sort((a, b) => a.index.compareTo(b.index));
-    for (final chunk in ordered) {
-      final file = await _storage.chunkFile(meetingId, chunk.fileName);
-      final text = await _client.transcribeWav(
-        wavBytes: await file.readAsBytes(),
-        model: Config.sttModel,
+    while (true) {
+      var meeting = _getMeeting(meetingId);
+      if (meeting == null || meeting.status == MeetingStatus.recording) return;
+      final ordered = [...meeting.chunks]..sort((a, b) => a.index.compareTo(b.index));
+      AudioChunk? nextChunk;
+      for (final chunk in ordered) {
+        if (chunk.status != ChunkStatus.done) {
+          nextChunk = chunk;
+          break;
+        }
+      }
+      if (nextChunk == null) {
+        await _updateMeeting(
+          meeting.copyWith(
+            status: MeetingStatus.transcribed,
+            clearErrorMessage: true,
+            errorKind: ErrorKind.none,
+            clearFailedStage: true,
+          ),
+        );
+        return;
+      }
+
+      meeting = _replaceChunk(
+        meeting,
+        nextChunk.copyWith(status: ChunkStatus.transcribing, clearError: true),
       );
-      final latest = _getMeeting(meetingId);
-      if (latest == null) return;
-      await _updateMeeting(
-        _replaceChunk(latest, chunk.copyWith(status: ChunkStatus.done, transcript: text)),
-      );
+      await _updateMeeting(meeting);
+
+      try {
+        final file = await _storage.chunkFile(meetingId, nextChunk.fileName);
+        final text = await _client.transcribeWav(
+          wavBytes: await file.readAsBytes(),
+          model: Config.sttModel,
+        );
+        final latest = _getMeeting(meetingId);
+        if (latest == null) return;
+        await _updateMeeting(
+          _replaceChunk(
+            latest,
+            nextChunk.copyWith(status: ChunkStatus.done, transcript: text, clearError: true),
+          ),
+        );
+      } on OpenRouterException catch (e) {
+        final latest = _getMeeting(meetingId);
+        if (latest == null) return;
+        await _updateMeeting(
+          _replaceChunk(latest, nextChunk.copyWith(status: ChunkStatus.failed, error: e.message))
+              .copyWith(
+            status: MeetingStatus.failed,
+            errorKind: e.kind,
+            errorMessage: e.message,
+            failedStage: MeetingStatus.transcribing,
+          ),
+        );
+        return;
+      } catch (e) {
+        final latest = _getMeeting(meetingId);
+        if (latest == null) return;
+        await _updateMeeting(
+          _replaceChunk(latest, nextChunk.copyWith(status: ChunkStatus.failed, error: e.toString()))
+              .copyWith(
+            status: MeetingStatus.failed,
+            errorKind: ErrorKind.unknown,
+            errorMessage: e.toString(),
+            failedStage: MeetingStatus.transcribing,
+          ),
+        );
+        return;
+      }
     }
   }
 
