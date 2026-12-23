@@ -85,4 +85,10 @@ class ForegroundRecordingService {
       );
     }
   }
+
+  Future<void> stop() async {
+    if (await FlutterForegroundTask.isRunningService) {
+      await FlutterForegroundTask.stopService();
+    }
+  }
 }

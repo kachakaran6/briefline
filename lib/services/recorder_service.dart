@@ -214,6 +214,7 @@ class RecorderService {
     _chunker.reset();
     _activeMeetingId = null;
     _startedAt = null;
+    await _foregroundService.stop();
     return finalChunk;
   }
 
@@ -234,5 +235,6 @@ class RecorderService {
     _recorder = null;
     _activeMeetingId = null;
     _startedAt = null;
+    await _foregroundService.stop();
   }
 }
