@@ -6,8 +6,8 @@ import 'package:record/record.dart';
 import '../config.dart';
 import '../models/meeting.dart';
 import 'audio_chunker.dart';
+import 'foreground_service.dart';
 import 'meeting_storage.dart';
-import 'permission_service.dart';
 import 'wav_writer.dart';
 
 typedef ChunkClosedCallback = Future<void> Function(AudioChunk chunk);
@@ -20,7 +20,7 @@ typedef ActiveChunkProgressCallback = void Function({
 
 class RecorderService {
   final MeetingStorage _storage;
-  final PermissionService _permissions;
+  final ForegroundRecordingService _foregroundService;
 
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _streamSub;
@@ -39,13 +39,13 @@ class RecorderService {
 
   RecorderService({
     required this._storage,
-    PermissionService? permissions,
-  }) : _permissions = permissions ?? PermissionService();
+    ForegroundRecordingService? foregroundService,
+  }) : _foregroundService = foregroundService ?? ForegroundRecordingService();
 
   bool get isRecording => _activeMeetingId != null && !_isStopping;
 
   Future<String?> ensurePermissions() =>
-      _permissions.ensureMicrophonePermission();
+      _foregroundService.ensurePermissions();
 
   Future<void> start({
     required String meetingId,
@@ -74,6 +74,8 @@ class RecorderService {
       _recorder = null;
       throw StateError('Microphone permission not granted.');
     }
+
+    await _foregroundService.start(title: 'Recording meeting');
 
     try {
       await _openNextChunkWriter(meetingId);
