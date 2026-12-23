@@ -216,6 +216,16 @@ class MeetingStore extends ChangeNotifier {
     return file.path;
   }
 
+  Future<void> toggleTaskDone(String meetingId, String taskId) async {
+    final meeting = getMeetingById(meetingId);
+    final extraction = meeting?.extraction;
+    if (meeting == null || extraction == null) return;
+    final tasks = extraction.tasks
+        .map((t) => t.id == taskId ? t.copyWith(isDone: !t.isDone) : t)
+        .toList();
+    await saveMeeting(meeting.copyWith(extraction: extraction.copyWith(tasks: tasks)));
+  }
+
   Future<void> deleteMeeting(String meetingId) async {
     if (_activeRecordingId == meetingId) {
       await stopRecording();

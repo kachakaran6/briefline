@@ -78,6 +78,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                       ),
                       _TasksTab(
                         meeting: meeting,
+                        onToggleDone: (task) => widget.store.toggleTaskDone(meeting.id, task.id),
                         onRetry: () => widget.store.retryMeeting(meeting.id),
                       ),
                     ],
@@ -396,9 +397,14 @@ class _MinutesTab extends StatelessWidget {
 
 class _TasksTab extends StatelessWidget {
   final Meeting meeting;
+  final ValueChanged<TaskItem> onToggleDone;
   final VoidCallback onRetry;
 
-  const _TasksTab({required this.meeting, required this.onRetry});
+  const _TasksTab({
+    required this.meeting,
+    required this.onToggleDone,
+    required this.onRetry,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -442,11 +448,29 @@ class _TasksTab extends StatelessWidget {
             side: BorderSide(color: theme.colorScheme.outlineVariant),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
+            padding: const EdgeInsets.fromLTRB(6, 10, 12, 12),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(task.title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                Checkbox(
+                  value: task.isDone,
+                  onChanged: (_) => onToggleDone(task),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          task.title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            decoration: task.isDone ? TextDecoration.lineThrough : null,
+                            color: task.isDone ? theme.colorScheme.onSurfaceVariant : null,
+                          ),
+                        ),
+                      ),
                 if (task.details.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(task.details, style: theme.textTheme.bodySmall),
@@ -460,6 +484,9 @@ class _TasksTab extends StatelessWidget {
                     _MetaChip(icon: Icons.person_outline, label: task.owner ?? 'Unassigned'),
                     _MetaChip(icon: Icons.event_outlined, label: dueDisplay ?? 'No due date'),
                   ],
+                ),
+                    ],
+                  ),
                 ),
               ],
             ),
