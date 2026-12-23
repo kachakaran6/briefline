@@ -2,19 +2,40 @@ import 'package:flutter/foundation.dart';
 
 import '../models/meeting.dart';
 import '../services/meeting_storage.dart';
+import '../services/recorder_service.dart';
 
 class MeetingStore extends ChangeNotifier {
   final MeetingStorage _storage;
+  final RecorderService _recorder;
 
   List<Meeting> _meetings = [];
   bool _initialized = false;
   bool _isLoading = true;
+  String? _activeRecordingId;
+  int _recordingElapsedMs = 0;
+  int _activeChunkIndex = 0;
+  int _activeChunkMs = 0;
+  double _inputLevel = 0.0;
+  String? _recordingError;
 
-  MeetingStore({MeetingStorage? storage})
-      : _storage = storage ?? MeetingStorage();
+  MeetingStore({
+    MeetingStorage? storage,
+    RecorderService? recorder,
+  })  : _storage = storage ?? MeetingStorage(),
+        _recorder = recorder ?? RecorderService(storage: storage ?? MeetingStorage());
 
   List<Meeting> get meetings => List.unmodifiable(_meetings);
   bool get isLoading => _isLoading;
+  bool get isRecording => _activeRecordingId != null;
+  String? get activeRecordingId => _activeRecordingId;
+  int get recordingElapsedMs => _recordingElapsedMs;
+  int get activeChunkIndex => _activeChunkIndex;
+  int get activeChunkMs => _activeChunkMs;
+  double get inputLevel => _inputLevel;
+  String? get recordingError => _recordingError;
+
+  Meeting? get activeRecordingMeeting =>
+      _activeRecordingId == null ? null : getMeetingById(_activeRecordingId!);
 
   Meeting? getMeetingById(String id) {
     for (final m in _meetings) {
@@ -47,7 +68,112 @@ class MeetingStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<Meeting> startRecording() async {
+    if (_activeRecordingId != null) {
+      throw StateError('A recording is already in progress.');
+    }
+    final permError = await _recorder.ensurePermissions();
+    if (permError != null) {
+      throw StateError(permError);
+    }
+    final now = DateTime.now();
+    final id = 'mtg_${now.millisecondsSinceEpoch}';
+    final meeting = Meeting(
+      id: id,
+      createdAt: now,
+      timeZoneName: now.timeZoneName,
+      timeZoneOffsetMinutes: now.timeZoneOffset.inMinutes,
+      status: MeetingStatus.recording,
+      chunks: const [],
+    );
+    await saveMeeting(meeting);
+    _activeRecordingId = id;
+    _recordingElapsedMs = 0;
+    _activeChunkIndex = 0;
+    _activeChunkMs = 0;
+    _inputLevel = 0.0;
+    _recordingError = null;
+    notifyListeners();
+
+    try {
+      await _recorder.start(
+        meetingId: id,
+        onChunkClosed: (AudioChunk chunk) async {
+          final current = getMeetingById(id);
+          if (current == null) return;
+          final chunks = [...current.chunks, chunk]
+            ..sort((a, b) => a.index.compareTo(b.index));
+          await saveMeeting(current.copyWith(chunks: chunks));
+        },
+        onProgress: ({
+          required int elapsedMs,
+          required int activeChunkIndex,
+          required int activeChunkMs,
+          required double normalizedLevel,
+        }) {
+          _recordingElapsedMs = elapsedMs;
+          _activeChunkIndex = activeChunkIndex;
+          _activeChunkMs = activeChunkMs;
+          _inputLevel = normalizedLevel;
+          notifyListeners();
+        },
+        onStreamError: (Object error) {
+          _recordingError = error.toString();
+          notifyListeners();
+        },
+      );
+      return meeting;
+    } catch (e) {
+      _activeRecordingId = null;
+      await _storage.deleteMeeting(id);
+      _meetings = _meetings.where((m) => m.id != id).toList();
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<Meeting?> stopRecording() async {
+    final id = _activeRecordingId;
+    if (id == null) return null;
+    final finalChunk = await _recorder.stop();
+    _activeRecordingId = null;
+    _inputLevel = 0.0;
+    var current = getMeetingById(id);
+    if (current == null) {
+      notifyListeners();
+      return null;
+    }
+    final chunks = [...current.chunks];
+    if (finalChunk != null) {
+      chunks.add(finalChunk);
+      chunks.sort((a, b) => a.index.compareTo(b.index));
+    }
+    if (chunks.isEmpty) {
+      current = current.copyWith(
+        status: MeetingStatus.failed,
+        chunks: chunks,
+        errorKind: ErrorKind.unknown,
+        errorMessage: 'No audio was captured during this recording.',
+        failedStage: MeetingStatus.transcribing,
+      );
+      await saveMeeting(current);
+      return current;
+    }
+    current = current.copyWith(
+      status: MeetingStatus.transcribing,
+      chunks: chunks,
+      clearErrorMessage: true,
+      errorKind: ErrorKind.none,
+      clearFailedStage: true,
+    );
+    await saveMeeting(current);
+    return current;
+  }
+
   Future<void> deleteMeeting(String meetingId) async {
+    if (_activeRecordingId == meetingId) {
+      await stopRecording();
+    }
     await _storage.deleteMeeting(meetingId);
     _meetings = _meetings.where((m) => m.id != meetingId).toList();
     notifyListeners();
