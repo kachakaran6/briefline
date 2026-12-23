@@ -60,6 +60,21 @@ class ExtractionValidator {
     return minutes;
   }
 
+  static List<DecisionItem> parseDecisions(Map<String, dynamic> decoded) {
+    final rawDecisions = requireList(decoded, 'decisions');
+    final decisions = <DecisionItem>[];
+    for (var i = 0; i < rawDecisions.length; i++) {
+      final item = rawDecisions[i];
+      if (item is! Map<String, dynamic>) {
+        throw ExtractionValidationException('decisions[$i] must be an object.');
+      }
+      final text = requireString(item, 'text', path: 'decisions[$i].text');
+      final evidence = requireString(item, 'evidence', path: 'decisions[$i].evidence');
+      decisions.add(DecisionItem(text: text, evidence: evidence));
+    }
+    return decisions;
+  }
+
   static List<String> parseOpenQuestions(Map<String, dynamic> decoded) {
     final rawQuestions = requireList(decoded, 'open_questions');
     final questions = <String>[];
