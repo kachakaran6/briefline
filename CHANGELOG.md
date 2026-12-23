@@ -2,6 +2,13 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [0.6.0] - 2026-12-23
+
+### Added
+- `OpenRouterClient` for `fish-audio/transcribe-2-pro:free` with 90s timeout, exponential backoff, `Retry-After` support, and daily cap detection.
+- `PipelineRunner` sequential transcription queue saving per-chunk results immediately and skipping completed chunks on retry.
+- Transcript screen with progress banner, retry button, and native WAV chunk audio playback.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added
