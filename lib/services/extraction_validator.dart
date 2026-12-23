@@ -14,6 +14,18 @@ class ExtractionValidator {
   ExtractionValidator._();
 
   static const Set<String> _validPriorities = {'high', 'medium', 'low'};
+  static final RegExp _datePattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
+  static bool isValidIsoDate(String dueDate) {
+    final match = _datePattern.firstMatch(dueDate);
+    if (match == null) return false;
+    final year = int.parse(match.group(1)!);
+    final month = int.parse(match.group(2)!);
+    final day = int.parse(match.group(3)!);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+    final dt = DateTime(year, month, day);
+    return dt.year == year && dt.month == month && dt.day == day;
+  }
 
   static String stripCodeFences(String raw) {
     var text = raw.trim();
@@ -89,6 +101,11 @@ class ExtractionValidator {
       final details = requireString(item, 'details', path: 'tasks[$i].details');
       final owner = optionalString(item, 'owner', path: 'tasks[$i].owner');
       final dueDate = optionalString(item, 'due_date', path: 'tasks[$i].due_date');
+      if (dueDate != null && !isValidIsoDate(dueDate)) {
+        throw ExtractionValidationException(
+          'tasks[$i].due_date "$dueDate" must be null or a valid YYYY-MM-DD date.',
+        );
+      }
       final dueText = optionalString(item, 'due_text', path: 'tasks[$i].due_text');
       final priority = requireString(item, 'priority', path: 'tasks[$i].priority');
       if (!_validPriorities.contains(priority)) {
