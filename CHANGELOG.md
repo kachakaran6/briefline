@@ -2,6 +2,13 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- File-system `MeetingStorage` with per-meeting folders and atomic `meeting.json` writes.
+- Corrupt JSON resilience, chronological listing, and meeting deletion.
+- `MeetingStore` `ChangeNotifier` wired into `HomeScreen` with live `StatusChip` badges.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
