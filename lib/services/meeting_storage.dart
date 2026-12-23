@@ -1,0 +1,41 @@
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
+class MeetingStorage {
+  final Directory? _overrideBaseDir;
+
+  MeetingStorage({Directory? baseDirectory}) : _overrideBaseDir = baseDirectory;
+
+  Future<Directory> getRootDir() async {
+    if (_overrideBaseDir != null) {
+      if (!await _overrideBaseDir.exists()) {
+        await _overrideBaseDir.create(recursive: true);
+      }
+      return _overrideBaseDir;
+    }
+    final appDocs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${appDocs.path}${Platform.pathSeparator}meetings');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  Future<Directory> meetingDir(String meetingId) async {
+    final root = await getRootDir();
+    final dir = Directory('${root.path}${Platform.pathSeparator}$meetingId');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  Future<File> chunkFile(String meetingId, String fileName) async {
+    final dir = await meetingDir(meetingId);
+    return File('${dir.path}${Platform.pathSeparator}$fileName');
+  }
+
+  static String chunkFileName(int index) =>
+      'chunk_${index.toString().padLeft(3, '0')}.wav';
+}
