@@ -367,9 +367,18 @@ class _MinutesTab extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: SelectableText(
-                  d.text,
-                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SelectableText(
+                      d.text,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    if (d.evidence.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _EvidenceBox(evidence: d.evidence),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -513,6 +522,10 @@ class _TasksTab extends StatelessWidget {
                     _MetaChip(icon: Icons.event_outlined, label: dueDisplay ?? 'No due date'),
                   ],
                 ),
+                if (task.evidence.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  _EvidenceBox(evidence: task.evidence),
+                ],
                     ],
                   ),
                 ),
@@ -717,6 +730,33 @@ class _EditTaskSheetState extends State<_EditTaskSheet> {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EvidenceBox extends StatelessWidget {
+  final String evidence;
+
+  const _EvidenceBox({required this.evidence});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(8),
+        border: Border(left: BorderSide(color: theme.colorScheme.primary, width: 3)),
+      ),
+      child: Text(
+        '"$evidence"',
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontStyle: FontStyle.italic,
+          color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );
