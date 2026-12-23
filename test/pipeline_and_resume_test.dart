@@ -159,4 +159,80 @@ void main() {
     expect(loaded.single.status, MeetingStatus.transcribing);
     expect(loaded.single.chunks.single.byteCount, 640);
   });
+
+  test('Temporary upstream 429 on primary extraction model falls back to fallback model', () async {
+    const mtgId = 'mtg_429_fb';
+    await writeDummyWav(mtgId, 'chunk_000.wav');
+    var meeting = Meeting(
+      id: mtgId,
+      createdAt: DateTime(2026, 12, 23, 18, 0),
+      timeZoneName: 'IST',
+      timeZoneOffsetMinutes: 330,
+      status: MeetingStatus.transcribed,
+      chunks: const [
+        AudioChunk(
+          index: 0,
+          fileName: 'chunk_000.wav',
+          durationMs: 1000,
+          byteCount: 32000,
+          status: ChunkStatus.done,
+          transcript: 'Karan will share the release link.',
+        ),
+      ],
+    );
+    await storage.saveMeeting(meeting);
+    final mock = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      if (body['model'] == Config.extractionModel) {
+        return http.Response(
+          jsonEncode({
+            'error': {'message': 'z-ai/glm-5.3:free is temporarily rate-limited upstream', 'code': 429},
+          }),
+          429,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {
+                'content': jsonEncode({
+                  'title': 'Release Sync',
+                  'summary': 'Sharing link.',
+                  'minutes': [],
+                  'decisions': [],
+                  'tasks': [
+                    {
+                      'title': 'Share release link',
+                      'details': '',
+                      'owner': 'Karan',
+                      'due_date': null,
+                      'due_text': null,
+                      'priority': 'medium',
+                      'evidence': 'Karan will share the release link.',
+                    },
+                  ],
+                  'open_questions': [],
+                }),
+              },
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    final runner = PipelineRunner(
+      storage: storage,
+      client: OpenRouterClient(httpClient: mock, apiKey: 'k', maxRetries: 0, delayFn: (_) async {}),
+      getMeeting: (id) => id == mtgId ? meeting : null,
+      updateMeeting: (u) async {
+        meeting = u;
+        await storage.saveMeeting(u);
+      },
+    );
+    await runner.processMeeting(mtgId);
+    expect(meeting.status, MeetingStatus.done);
+    expect(meeting.extraction?.modelUsed, Config.extractionFallbackModel);
+    expect(meeting.extraction?.tasks.single.owner, 'Karan');
+  });
 }

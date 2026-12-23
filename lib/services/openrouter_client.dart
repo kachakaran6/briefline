@@ -216,9 +216,9 @@ class OpenRouterClient {
         );
       }
       return OpenRouterException(
-        kind: ErrorKind.dailyCapReached,
+        kind: ErrorKind.network,
         statusCode: statusCode,
-        message: 'Rate limit reached on OpenRouter free tier ($msg). Your audio is saved — please Retry later or tomorrow.',
+        message: 'Rate limit reached on OpenRouter free tier ($msg). Your audio is saved — please Retry shortly.',
       );
     }
     if (statusCode == 402 && (lower.contains('free') || lower.contains('limit') || lower.contains('quota'))) {

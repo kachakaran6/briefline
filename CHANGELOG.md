@@ -2,6 +2,14 @@
 
 All notable changes to Briefline will be documented in this file.
 
+## [1.0.2] - 2026-12-23
+
+### Fixed
+- Allow extraction fallback (`nvidia/nemotron-3-ultra-550b-a55b:free`) when the primary model hits a temporary upstream `429` rate limit, reserving `dailyCapReached` for actual daily quota exhaustion.
+
+### Documentation
+- Added architecture Mermaid diagram, badges, screen guide, project tree, `CONTRIBUTING.md`, and GitHub issue template.
+
 ## [1.0.1] - 2026-12-23
 
 ### Fixed
