@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../config.dart';
 import '../models/meeting.dart';
+import 'extraction_validator.dart';
 import 'meeting_storage.dart';
 import 'openrouter_client.dart';
 
@@ -135,6 +136,50 @@ class PipelineRunner {
         await _updateMeeting(updated);
         return;
       }
+    }
+  }
+
+  Future<ExtractionResult> extractWithSingleModel({
+    required String model,
+    required String userPrompt,
+    required String transcript,
+  }) async {
+    final baseMessages = <Map<String, String>>[
+      {'role': 'system', 'content': Config.extractionSystemPrompt},
+      {'role': 'user', 'content': userPrompt},
+    ];
+    final firstRaw = await _client.chatCompletion(
+      model: model,
+      messages: baseMessages,
+      temperature: 0,
+    );
+    try {
+      return ExtractionValidator.parseAndValidate(
+        rawResponse: firstRaw,
+        transcript: transcript,
+        modelUsed: model,
+      );
+    } on ExtractionValidationException catch (validationErr) {
+      final retryMessages = <Map<String, String>>[
+        ...baseMessages,
+        {'role': 'assistant', 'content': firstRaw},
+        {
+          'role': 'user',
+          'content':
+              'Your previous output was invalid: ${validationErr.message}\n'
+              'Fix the JSON and return ONLY valid JSON matching the schema, with no markdown.',
+        },
+      ];
+      final secondRaw = await _client.chatCompletion(
+        model: model,
+        messages: retryMessages,
+        temperature: 0,
+      );
+      return ExtractionValidator.parseAndValidate(
+        rawResponse: secondRaw,
+        transcript: transcript,
+        modelUsed: model,
+      );
     }
   }
 
