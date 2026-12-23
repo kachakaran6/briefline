@@ -1,0 +1,25 @@
+name: Bug Report
+description: Report an issue with recording, transcription, extraction, or tasks
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and which screen/stage (recording, transcribing, extracting, tasks) was affected.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android Device & OS Version
+      placeholder: e.g. Pixel 7, Android 14
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: false
