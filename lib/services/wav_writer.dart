@@ -165,3 +165,102 @@ class WavChunkFileWriter {
     }
   }
 }
+
+class WavRepairResult {
+  final bool exists;
+  final bool repaired;
+  final int pcmBytes;
+  final int durationMs;
+
+  const WavRepairResult({
+    required this.exists,
+    required this.repaired,
+    required this.pcmBytes,
+    required this.durationMs,
+  });
+}
+
+Future<WavRepairResult> repairWavFileHeader(
+  File file, {
+  int sampleRate = 16000,
+  int numChannels = 1,
+  int bitsPerSample = 16,
+}) async {
+  if (!await file.exists()) {
+    return const WavRepairResult(
+      exists: false,
+      repaired: false,
+      pcmBytes: 0,
+      durationMs: 0,
+    );
+  }
+  final blockAlign = numChannels * (bitsPerSample ~/ 8);
+  final byteRate = sampleRate * blockAlign;
+  final fileLength = await file.length();
+  if (fileLength < WavHeader.headerSize) {
+    return const WavRepairResult(
+      exists: true,
+      repaired: false,
+      pcmBytes: 0,
+      durationMs: 0,
+    );
+  }
+  var pcmBytes = fileLength - WavHeader.headerSize;
+  final remainder = pcmBytes % blockAlign;
+  var needsRepair = remainder != 0;
+  if (remainder != 0) pcmBytes -= remainder;
+
+  final raf = await file.open(mode: FileMode.read);
+  try {
+    await raf.setPosition(0);
+    final headerBytes = await raf.read(WavHeader.headerSize);
+    final parsed = WavHeader.parse(Uint8List.fromList(headerBytes));
+    if (parsed == null ||
+        parsed.riffSize != 36 + pcmBytes ||
+        parsed.dataSize != pcmBytes ||
+        parsed.sampleRate != sampleRate ||
+        parsed.numChannels != numChannels ||
+        parsed.bitsPerSample != bitsPerSample) {
+      needsRepair = true;
+    }
+  } finally {
+    await raf.close();
+  }
+
+  if (needsRepair) {
+    final fixedHeader = WavHeader.build(
+      pcmDataBytes: pcmBytes,
+      sampleRate: sampleRate,
+      numChannels: numChannels,
+      bitsPerSample: bitsPerSample,
+    );
+    final tempFile = File('${file.path}.repair.tmp');
+    final out = await tempFile.open(mode: FileMode.write);
+    final src = await file.open(mode: FileMode.read);
+    try {
+      await out.writeFrom(fixedHeader);
+      await src.setPosition(WavHeader.headerSize);
+      var remaining = pcmBytes;
+      const copyBufferSize = 64 * 1024;
+      while (remaining > 0) {
+        final toRead = remaining < copyBufferSize ? remaining : copyBufferSize;
+        final chunk = await src.read(toRead);
+        if (chunk.isEmpty) break;
+        await out.writeFrom(chunk);
+        remaining -= chunk.length;
+      }
+      await out.flush();
+    } finally {
+      await src.close();
+      await out.close();
+    }
+    await tempFile.rename(file.path);
+  }
+  final durationMs = byteRate > 0 ? (pcmBytes * 1000) ~/ byteRate : 0;
+  return WavRepairResult(
+    exists: true,
+    repaired: needsRepair,
+    pcmBytes: pcmBytes,
+    durationMs: durationMs,
+  );
+}
