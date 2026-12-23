@@ -62,7 +62,12 @@ void main() {
     await storage.saveMeeting(meeting);
 
     var calls = 0;
-    final mock = MockClient((_) async {
+    final mock = MockClient((req) async {
+      if (req.url.path.endsWith('/chat/completions')) {
+        return http.Response(jsonEncode({
+          'choices': [{'message': {'content': jsonEncode({'title': 'T', 'summary': 'S', 'minutes': [], 'decisions': [], 'tasks': [], 'open_questions': []})}}]
+        }), 200);
+      }
       calls++;
       return http.Response(jsonEncode({'text': 'Second chunk.'}), 200);
     });
@@ -79,7 +84,7 @@ void main() {
 
     await runner.processMeeting(meetingId);
     expect(calls, 1);
-    expect(meeting.status, MeetingStatus.transcribed);
+    expect(meeting.status, MeetingStatus.done);
     expect(meeting.combinedTranscript, 'First chunk.\n\nSecond chunk.');
   });
 }

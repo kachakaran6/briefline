@@ -97,6 +97,25 @@ class _PipelineBanner extends StatelessWidget {
         ),
       );
     }
+    if (meeting.status == MeetingStatus.transcribed ||
+        meeting.status == MeetingStatus.extracting) {
+      return Container(
+        width: double.infinity,
+        color: scheme.surfaceContainerHigh,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Extracting minutes, decisions, and tasks...',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: 6),
+            const LinearProgressIndicator(),
+          ],
+        ),
+      );
+    }
     if (meeting.status == MeetingStatus.failed) {
       final isDailyCap = meeting.errorKind == ErrorKind.dailyCapReached;
       return Container(

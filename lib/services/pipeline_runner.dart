@@ -157,7 +157,7 @@ class PipelineRunner {
   }
 
   Future<void> _runExtraction(String meetingId) async {
-    final meeting = _getMeeting(meetingId);
+    var meeting = _getMeeting(meetingId);
     if (meeting == null) return;
     final transcript = meeting.combinedTranscript;
     if (transcript.trim().isEmpty) {
@@ -175,6 +175,65 @@ class PipelineRunner {
           clearErrorMessage: true,
           errorKind: ErrorKind.none,
           clearFailedStage: true,
+        ),
+      );
+      return;
+    }
+    meeting = meeting.copyWith(
+      status: MeetingStatus.extracting,
+      clearErrorMessage: true,
+      errorKind: ErrorKind.none,
+      clearFailedStage: true,
+    );
+    await _updateMeeting(meeting);
+    final userPrompt = buildExtractionUserPrompt(meeting, transcript);
+    try {
+      final result = await extractWithFallback(
+        userPrompt: userPrompt,
+        transcript: transcript,
+      );
+      final latest = _getMeeting(meetingId);
+      if (latest == null) return;
+      await _updateMeeting(
+        latest.copyWith(
+          status: MeetingStatus.done,
+          extraction: result,
+          clearErrorMessage: true,
+          errorKind: ErrorKind.none,
+          clearFailedStage: true,
+        ),
+      );
+    } on OpenRouterException catch (e) {
+      final latest = _getMeeting(meetingId);
+      if (latest == null) return;
+      await _updateMeeting(
+        latest.copyWith(
+          status: MeetingStatus.failed,
+          errorKind: e.kind,
+          errorMessage: e.message,
+          failedStage: MeetingStatus.extracting,
+        ),
+      );
+    } on ExtractionValidationException catch (e) {
+      final latest = _getMeeting(meetingId);
+      if (latest == null) return;
+      await _updateMeeting(
+        latest.copyWith(
+          status: MeetingStatus.failed,
+          errorKind: ErrorKind.validation,
+          errorMessage: 'Extraction output failed validation on primary and fallback models: ${e.message}',
+          failedStage: MeetingStatus.extracting,
+        ),
+      );
+    } catch (e) {
+      final latest = _getMeeting(meetingId);
+      if (latest == null) return;
+      await _updateMeeting(
+        latest.copyWith(
+          status: MeetingStatus.failed,
+          errorKind: ErrorKind.unknown,
+          errorMessage: e.toString(),
+          failedStage: MeetingStatus.extracting,
         ),
       );
     }
