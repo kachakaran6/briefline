@@ -29,7 +29,12 @@ class MeetingScreen extends StatelessWidget {
           appBar: AppBar(
             title: Text(meeting.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
-          body: _TranscriptTab(meeting: meeting),
+          body: Column(
+            children: [
+              _PipelineBanner(meeting: meeting),
+              Expanded(child: _TranscriptTab(meeting: meeting)),
+            ],
+          ),
         );
       },
     );
@@ -88,5 +93,35 @@ class _TranscriptTab extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+class _PipelineBanner extends StatelessWidget {
+  final Meeting meeting;
+
+  const _PipelineBanner({required this.meeting});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (meeting.status == MeetingStatus.transcribing) {
+      final total = meeting.chunks.length;
+      final done = meeting.completedChunksCount;
+      final progress = total > 0 ? done / total : null;
+      return Container(
+        width: double.infinity,
+        color: scheme.surfaceContainerHigh,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Transcribing: $done of $total', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(value: progress),
+          ],
+        ),
+      );
+    }
+    return const SizedBox.shrink();
   }
 }
