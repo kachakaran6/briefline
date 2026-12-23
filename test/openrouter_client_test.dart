@@ -26,4 +26,25 @@ void main() {
     final text = await client.transcribeWav(wavBytes: wav);
     expect(text, 'Hello world');
   });
+
+  test('retries 5xx with growing delays and respects Retry-After on 429', () async {
+    final delays = <Duration>[];
+    var calls = 0;
+    final mock = MockClient((_) async {
+      calls++;
+      if (calls == 1) return http.Response('err', 502);
+      if (calls == 2) {
+        return http.Response('rate', 429, headers: {'retry-after': '7'});
+      }
+      return http.Response(jsonEncode({'text': 'Recovered'}), 200);
+    });
+    final client = OpenRouterClient(
+      httpClient: mock,
+      apiKey: 'test-key',
+      delayFn: (d) async => delays.add(d),
+    );
+    final text = await client.transcribeWav(wavBytes: Uint8List.fromList([1, 2]));
+    expect(text, 'Recovered');
+    expect(delays, [const Duration(seconds: 2), const Duration(seconds: 7)]);
+  });
 }
