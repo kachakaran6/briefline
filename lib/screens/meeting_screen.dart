@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../models/meeting.dart';
+import '../services/wav_player.dart';
 import '../state/meeting_store.dart';
 
-class MeetingScreen extends StatelessWidget {
+class MeetingScreen extends StatefulWidget {
   final MeetingStore store;
   final String meetingId;
 
@@ -14,11 +15,30 @@ class MeetingScreen extends StatelessWidget {
   });
 
   @override
+  State<MeetingScreen> createState() => _MeetingScreenState();
+}
+
+class _MeetingScreenState extends State<MeetingScreen> {
+  final WavPlayer _player = WavPlayer();
+
+  @override
+  void dispose() {
+    _player.stop();
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleChunkAudio(Meeting meeting, AudioChunk chunk) async {
+    final path = await widget.store.chunkFilePath(meeting.id, chunk.fileName);
+    await _player.togglePlay(fileName: chunk.fileName, filePath: path);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: store,
+      listenable: Listenable.merge([widget.store, _player]),
       builder: (context, _) {
-        final meeting = store.getMeetingById(meetingId);
+        final meeting = widget.store.getMeetingById(widget.meetingId);
         if (meeting == null) {
           return Scaffold(
             appBar: AppBar(title: const Text('Meeting')),
@@ -33,68 +53,19 @@ class MeetingScreen extends StatelessWidget {
             children: [
               _PipelineBanner(
                 meeting: meeting,
-                onRetry: () => store.retryMeeting(meeting.id),
+                onRetry: () => widget.store.retryMeeting(meeting.id),
               ),
-              Expanded(child: _TranscriptTab(meeting: meeting)),
+              Expanded(
+                child: _TranscriptTab(
+                  meeting: meeting,
+                  playingFileName: _player.playingFileName,
+                  onTogglePlay: (chunk) => _toggleChunkAudio(meeting, chunk),
+                ),
+              ),
             ],
           ),
         );
       },
-    );
-  }
-}
-
-class _TranscriptTab extends StatelessWidget {
-  final Meeting meeting;
-
-  const _TranscriptTab({required this.meeting});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ordered = [...meeting.chunks]..sort((a, b) => a.index.compareTo(b.index));
-    if (ordered.isEmpty) {
-      return const Center(child: Text('No audio chunks recorded.'));
-    }
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (meeting.combinedTranscript.isNotEmpty) ...[
-          Card(
-            elevation: 0,
-            color: theme.colorScheme.surfaceContainerLow,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: SelectableText(
-                meeting.combinedTranscript,
-                style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        for (final chunk in ordered) ...[
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: theme.colorScheme.outlineVariant),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Chunk ${chunk.index + 1}', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 6),
-                  SelectableText(chunk.transcript?.trim() ?? 'Waiting...'),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ],
     );
   }
 }
@@ -152,5 +123,81 @@ class _PipelineBanner extends StatelessWidget {
       );
     }
     return const SizedBox.shrink();
+  }
+}
+
+class _TranscriptTab extends StatelessWidget {
+  final Meeting meeting;
+  final String? playingFileName;
+  final ValueChanged<AudioChunk> onTogglePlay;
+
+  const _TranscriptTab({
+    required this.meeting,
+    required this.playingFileName,
+    required this.onTogglePlay,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ordered = [...meeting.chunks]..sort((a, b) => a.index.compareTo(b.index));
+    if (ordered.isEmpty) {
+      return const Center(child: Text('No audio chunks recorded.'));
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (meeting.combinedTranscript.isNotEmpty) ...[
+          Card(
+            elevation: 0,
+            color: theme.colorScheme.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SelectableText(
+                meeting.combinedTranscript,
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        for (final chunk in ordered) ...[
+          Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: theme.colorScheme.outlineVariant),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        icon: Icon(
+                          playingFileName == chunk.fileName
+                              ? Icons.stop_circle_outlined
+                              : Icons.play_circle_outline,
+                        ),
+                        tooltip: playingFileName == chunk.fileName ? 'Stop audio' : 'Play audio',
+                        onPressed: () => onTogglePlay(chunk),
+                      ),
+                      Text('Chunk ${chunk.index + 1}', style: theme.textTheme.labelLarge),
+                      const Spacer(),
+                      Text(chunk.status.name, style: theme.textTheme.labelSmall),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  SelectableText(chunk.transcript?.trim() ?? (chunk.error ?? 'Waiting...')),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
   }
 }

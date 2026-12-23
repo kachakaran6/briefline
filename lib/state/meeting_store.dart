@@ -204,6 +204,11 @@ class MeetingStore extends ChangeNotifier {
     _pipeline.processMeeting(meetingId);
   }
 
+  Future<String> chunkFilePath(String meetingId, String fileName) async {
+    final file = await _storage.chunkFile(meetingId, fileName);
+    return file.path;
+  }
+
   Future<void> deleteMeeting(String meetingId) async {
     if (_activeRecordingId == meetingId) {
       await stopRecording();
