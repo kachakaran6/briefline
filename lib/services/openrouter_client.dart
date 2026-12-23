@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -22,18 +23,26 @@ class OpenRouterException implements Exception {
   String toString() => message;
 }
 
+typedef DelayFn = Future<void> Function(Duration duration);
+
 class OpenRouterClient {
   final http.Client _httpClient;
   final String _apiKey;
   final Duration _timeout;
+  final int _maxRetries;
+  final DelayFn _delay;
 
   OpenRouterClient({
     http.Client? httpClient,
     String? apiKey,
     Duration? timeout,
+    int? maxRetries,
+    DelayFn? delayFn,
   })  : _httpClient = httpClient ?? http.Client(),
         _apiKey = apiKey ?? Config.openRouterApiKey,
-        _timeout = timeout ?? Config.requestTimeout;
+        _timeout = timeout ?? Config.requestTimeout,
+        _maxRetries = maxRetries ?? Config.maxNetworkRetries,
+        _delay = delayFn ?? Future<void>.delayed;
 
   Map<String, String> buildHeaders() {
     if (_apiKey.trim().isEmpty) {
@@ -64,32 +73,104 @@ class OpenRouterClient {
         'format': 'wav',
       },
     });
-    final http.Response response;
-    try {
-      response = await _httpClient
-          .post(uri, headers: buildHeaders(), body: body)
-          .timeout(_timeout);
-    } on TimeoutException {
-      throw OpenRouterException(
-        kind: ErrorKind.network,
-        message: 'Request timed out after ${_timeout.inSeconds} seconds.',
-      );
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw OpenRouterException(
-        kind: response.statusCode >= 500 ? ErrorKind.network : ErrorKind.unknown,
-        statusCode: response.statusCode,
-        message: 'OpenRouter error (${response.statusCode}): ${extractErrorMessage(response.body)}',
-      );
-    }
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic> || decoded['text'] is! String) {
+    final decoded = await postJsonWithRetry(uri: uri, body: body, model: model);
+    final text = decoded['text'];
+    if (text is! String) {
       throw OpenRouterException(
         kind: ErrorKind.unknown,
         message: 'Unexpected transcription response from $model: missing "text".',
       );
     }
-    return (decoded['text'] as String).trim();
+    return text.trim();
+  }
+
+  Future<Map<String, dynamic>> postJsonWithRetry({
+    required Uri uri,
+    required String body,
+    required String model,
+  }) async {
+    final headers = buildHeaders();
+    OpenRouterException? lastError;
+
+    for (var attempt = 0; attempt <= _maxRetries; attempt++) {
+      try {
+        final response = await _httpClient
+            .post(uri, headers: headers, body: body)
+            .timeout(_timeout);
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          final parsed = jsonDecode(response.body);
+          if (parsed is Map<String, dynamic>) return parsed;
+          throw const OpenRouterException(
+            kind: ErrorKind.unknown,
+            message: 'API returned non-object JSON.',
+          );
+        }
+        final error = _classifyApiError(
+          statusCode: response.statusCode,
+          responseBody: response.body,
+          headers: response.headers,
+          model: model,
+        );
+        lastError = error;
+        final isRetryable = response.statusCode == 429 || response.statusCode >= 500;
+        if (!isRetryable || attempt >= _maxRetries) throw error;
+        await _delay(Duration(seconds: 1 << (attempt + 1)));
+      } on OpenRouterException {
+        rethrow;
+      } on TimeoutException {
+        lastError = OpenRouterException(
+          kind: ErrorKind.network,
+          message: 'Request timed out after ${_timeout.inSeconds} seconds.',
+        );
+        if (attempt >= _maxRetries) throw lastError;
+        await _delay(Duration(seconds: 1 << (attempt + 1)));
+      } on SocketException catch (e) {
+        lastError = OpenRouterException(
+          kind: ErrorKind.network,
+          message: 'Network error: ${e.message}',
+        );
+        if (attempt >= _maxRetries) throw lastError;
+        await _delay(Duration(seconds: 1 << (attempt + 1)));
+      } on http.ClientException catch (e) {
+        lastError = OpenRouterException(
+          kind: ErrorKind.network,
+          message: 'Connection error: ${e.message}',
+        );
+        if (attempt >= _maxRetries) throw lastError;
+        await _delay(Duration(seconds: 1 << (attempt + 1)));
+      } on FormatException catch (e) {
+        throw OpenRouterException(
+          kind: ErrorKind.unknown,
+          message: 'Invalid JSON from OpenRouter: ${e.message}',
+        );
+      }
+    }
+    throw lastError ?? const OpenRouterException(kind: ErrorKind.unknown, message: 'Request failed.');
+  }
+
+  OpenRouterException _classifyApiError({
+    required int statusCode,
+    required String responseBody,
+    required Map<String, String> headers,
+    required String model,
+  }) {
+    final msg = extractErrorMessage(responseBody);
+    final lower = msg.toLowerCase();
+    if (statusCode == 404 ||
+        lower.contains('no endpoints found') ||
+        lower.contains('model not found') ||
+        lower.contains('unavailable')) {
+      return OpenRouterException(
+        kind: ErrorKind.modelUnavailable,
+        statusCode: statusCode,
+        message: 'Free model "$model" is currently unavailable: $msg',
+      );
+    }
+    return OpenRouterException(
+      kind: statusCode >= 500 ? ErrorKind.network : ErrorKind.unknown,
+      statusCode: statusCode,
+      message: 'OpenRouter error ($statusCode): $msg',
+    );
   }
 
   static String extractErrorMessage(String body) {
