@@ -27,6 +27,17 @@ class ExtractionValidator {
     return dt.year == year && dt.month == month && dt.day == day;
   }
 
+  static String normalizeForEvidence(String text) {
+    return text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  static bool isEvidenceFoundInTranscript(String evidence, String transcript) {
+    final normEvidence = normalizeForEvidence(evidence);
+    if (normEvidence.isEmpty) return false;
+    final normTranscript = normalizeForEvidence(transcript);
+    return normTranscript.contains(normEvidence);
+  }
+
   static String stripCodeFences(String raw) {
     var text = raw.trim();
     final fenceStart = RegExp(r'^```[a-zA-Z0-9_-]*\s*\r?\n?');
@@ -74,7 +85,7 @@ class ExtractionValidator {
     return minutes;
   }
 
-  static List<DecisionItem> parseDecisions(Map<String, dynamic> decoded) {
+  static List<DecisionItem> parseDecisions(Map<String, dynamic> decoded, String transcript) {
     final rawDecisions = requireList(decoded, 'decisions');
     final decisions = <DecisionItem>[];
     for (var i = 0; i < rawDecisions.length; i++) {
@@ -84,12 +95,13 @@ class ExtractionValidator {
       }
       final text = requireString(item, 'text', path: 'decisions[$i].text');
       final evidence = requireString(item, 'evidence', path: 'decisions[$i].evidence');
-      decisions.add(DecisionItem(text: text, evidence: evidence));
+      final found = isEvidenceFoundInTranscript(evidence, transcript);
+      decisions.add(DecisionItem(text: text, evidence: evidence, needsReview: !found));
     }
     return decisions;
   }
 
-  static List<TaskItem> parseTasks(Map<String, dynamic> decoded) {
+  static List<TaskItem> parseTasks(Map<String, dynamic> decoded, String transcript) {
     final rawTasks = requireList(decoded, 'tasks');
     final tasks = <TaskItem>[];
     for (var i = 0; i < rawTasks.length; i++) {
@@ -114,6 +126,7 @@ class ExtractionValidator {
         );
       }
       final evidence = requireString(item, 'evidence', path: 'tasks[$i].evidence');
+      final found = isEvidenceFoundInTranscript(evidence, transcript);
       tasks.add(
         TaskItem(
           id: 'task_${DateTime.now().microsecondsSinceEpoch}_$i',
@@ -124,6 +137,7 @@ class ExtractionValidator {
           dueText: dueText,
           priority: priority,
           evidence: evidence,
+          needsReview: !found,
         ),
       );
     }
@@ -142,8 +156,8 @@ class ExtractionValidator {
       title: title,
       summary: summary,
       minutes: parseMinutes(decoded),
-      decisions: parseDecisions(decoded),
-      tasks: parseTasks(decoded),
+      decisions: parseDecisions(decoded, transcript),
+      tasks: parseTasks(decoded, transcript),
       openQuestions: parseOpenQuestions(decoded),
       modelUsed: modelUsed,
     );
