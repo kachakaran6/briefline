@@ -81,7 +81,11 @@ class MeetingStorage {
   Future<Meeting?> _loadFromDir(Directory dir) async {
     final jsonFile = File('${dir.path}${Platform.pathSeparator}meeting.json');
     if (!await jsonFile.exists()) return null;
-    final raw = await jsonFile.readAsString();
-    return Meeting.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    try {
+      final raw = await jsonFile.readAsString();
+      return Meeting.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
   }
 }
